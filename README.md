@@ -1,12 +1,13 @@
-# Chat Queue for SillyTavern
+# SillyTavern Chat Queue
 
 Queue a message in one character chat, switch to another and queue the next. Once the server accepts a message, you can close every browser tab. The server runs one generation at a time and saves each message and reply together in its original chat. Keep SillyTavern, the model and the host computer running.
 
-**Chat Queue has two components.** The browser extension builds the prompt and shows progress. The server plugin runs the queue and writes the replies. Installing a URL from SillyTavern’s Extensions menu alone will leave the server component missing.
+**SillyTavern Chat Queue has two components.** The browser extension builds the prompt and shows progress. The server plugin runs the queue and writes the replies. Installing a URL from SillyTavern’s Extensions menu alone will leave the server component missing.
 
 ## What you can do
 
 - Press **Enter** or choose **Queue**. Each job remembers the selected model and local connection.
+- Choose **1–10 replies** for a new message. Selecting **4 replies** saves the first answer and three native swipes in one assistant message. Queue a separate batch in each chat.
 - Open the numbered circle to track progress, jump to a chat or see unread replies.
 - Choose **Add swipes** to generate 1–10 alternatives for the latest saved reply. Use SillyTavern’s arrows to browse them.
 - See [estimated time remaining](docs/usage.md#time-estimates) for each item and the whole queue.
@@ -62,4 +63,4 @@ To remove, finish or cancel pending work and save any review text. Disable the e
 
 ## License
 
-Chat Queue is an independent extension by [@nguyenDalex](https://github.com/nguyenDalex). It uses the [GNU Affero General Public License version 3](LICENSE), matching [SillyTavern](https://github.com/SillyTavern/SillyTavern/blob/release/LICENSE).
+SillyTavern Chat Queue is an independent extension by [@nguyenDalex](https://github.com/nguyenDalex). It uses the [GNU Affero General Public License version 3](LICENSE), matching [SillyTavern](https://github.com/SillyTavern/SillyTavern/blob/release/LICENSE).

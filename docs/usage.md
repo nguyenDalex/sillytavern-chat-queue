@@ -1,4 +1,4 @@
-# Using Chat Queue
+# Using SillyTavern Chat Queue
 
 [Installation and requirements](../README.md#install-with-docker-compose)
 

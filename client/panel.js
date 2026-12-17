@@ -167,7 +167,7 @@ export function createPanel(handlers) {
     }
     const warn = (e) => {
         feedback.textContent = e.message;
-        if (panel.hidden) toastr.warning(e.message, 'Chat Queue', { escapeHtml: true });
+        if (panel.hidden) toastr.warning(e.message, 'SillyTavern Chat Queue', { escapeHtml: true });
     };
 
     function render(view, busy) {

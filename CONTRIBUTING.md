@@ -1,4 +1,4 @@
-# Contributing to Chat Queue
+# Contributing to SillyTavern Chat Queue
 
 Use Node.js 22 (22.13 or newer), 24 or 26. Clone or extract the project outside a live SillyTavern data directory. Run `npm test` from the root. No model, API key, account or package installation is needed for the automated suite.
 

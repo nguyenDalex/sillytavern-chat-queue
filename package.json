@@ -1,10 +1,10 @@
 {
     "name": "sillytavern-chat-queue",
-    "description": "Queue local model replies across SillyTavern chats and save them while the browser is closed.",
+    "description": "SillyTavern Chat Queue generates replies and native swipes across multiple chats while the browser is closed.",
     "author": "nguyenDalex",
     "license": "AGPL-3.0-only",
     "private": true,
-    "version": "1.4.0",
+    "version": "1.4.1",
     "type": "module",
     "scripts": {
         "test": "node --test test/*.test.mjs"

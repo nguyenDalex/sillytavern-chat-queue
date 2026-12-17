@@ -15,7 +15,7 @@ import {
 
 export const info = {
     id: 'chat-queue',
-    name: 'Chat Queue',
+    name: 'SillyTavern Chat Queue',
     description: 'Queue local chat replies and save them in the background.',
 };
 let queue, barrier;

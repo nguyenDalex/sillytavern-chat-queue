@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Renamed the extension and server plugin to SillyTavern Chat Queue. Existing installations keep their folders, settings and queue history.
+
 ## 1.4.0
 
 - Choose 1–10 total reply choices when queueing a new message, with a remembered composer selector.
