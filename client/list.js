@@ -81,7 +81,7 @@ function emptyState(offline) {
             'span',
             '',
             offline
-                ? 'Check the SillyTavern Chat Queue server plugin.'
+                ? 'Open the gear to check your installation.'
                 : 'Type a message in a character chat and select Queue.'
         )
     );

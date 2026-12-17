@@ -5,6 +5,13 @@ const fail = (reason) => {
     throw new Problem(reason);
 };
 
+export function localEndpoint(url) {
+    return (
+        typeof url === 'string' &&
+        /^http:\/\/(host\.docker\.internal|127\.0\.0\.1|localhost)(:\d+)?(\/[\w.-]+)*\/?$/.test(url)
+    );
+}
+
 // Persist a narrow subset of Chat Completion fields. Connection credentials
 // are applied by SillyTavern, never copied into the job or into browser storage.
 export function capture(data, configuredURL, type = 'normal') {
@@ -14,7 +21,7 @@ export function capture(data, configuredURL, type = 'normal') {
         data.type !== type ||
         !['normal', 'swipe'].includes(type) ||
         data.custom_url !== configuredURL ||
-        !/^http:\/\/(host\.docker\.internal|127\.0\.0\.1|localhost)(:\d+)?(\/[\w.-]+)*\/?$/.test(configuredURL)
+        !localEndpoint(configuredURL)
     ) {
         fail('Choose the saved local Custom Chat Completion connection and try again.');
     }
@@ -151,7 +158,7 @@ export async function parseReply(response, stream, progress) {
 }
 
 export function session(req) {
-    if (req.socket.encrypted) fail('This build requires local HTTP inside the SillyTavern container.');
+    if (req.socket.encrypted) fail('This build requires a local HTTP listener on SillyTavern.');
     const headers = { 'Content-Type': 'application/json' };
     for (const name of ['cookie', 'x-csrf-token', 'authorization']) {
         if (req.headers[name]) headers[name] = req.headers[name];

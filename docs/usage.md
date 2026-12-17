@@ -1,6 +1,6 @@
 # Using SillyTavern Chat Queue
 
-[Installation and requirements](../README.md#install-with-docker-compose)
+[Installation and requirements](../README.md#install)
 
 ## Use the queue
 
@@ -12,7 +12,22 @@
 
 **Pause** lets the current request finish. **Resume** starts the next request. You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
 
+## Queue diagnostics
+
+Select the numbered circle and then the **gear** beside the close button. Checks run when you open the dialog. Select **Run checks** to refresh them. The gear remains available when the server plugin is offline.
+
+![Queue diagnostics with matching extension and server versions and a listed model](diagnostics.png)
+
+- **Server plugin unreachable** can mean that the server component is missing, old or disabled, the session has expired, or SillyTavern cannot be reached. Confirm both components are installed, check `enableServerPlugins`, restart the server and refresh. If the circle itself is missing, check the browser extension installation first.
+- **Chat integrity disabled** means background writes are blocked. Enable `backups.chat.checkIntegrity` and restart. The database check reads your queue preferences. A paused worker can be resumed from the queue.
+- **Selected model listed** means SillyTavern’s model list included the current model. This check uses the saved local connection and sends no prompt. Some servers support generation without a model list. If you see **Unverified** or **Unlisted**, check the connection and model ID in SillyTavern.
+- **Copy diagnostics** copies only version numbers and predefined statuses. It excludes conversations, character and account names, model IDs, API addresses, keys and raw errors. If the browser blocks clipboard access, select the report shown in the dialog. Review the report before sharing it. Nothing is posted automatically.
+
+## Message controls
+
 ### Adding swipes
+
+![Queue arrow with three extra swipes selected](extra.png)
 
 For a new message, open the arrow on **Queue** and choose **0–9 extra swipes**. Choosing a number returns you to the composer. Press **Enter** or **Queue** when ready. **Queue +3** generates the first response and three alternatives in one queue item. The first response stays selected. The arrow remembers your choice on this browser. Choose **0** for the first response only.
 
@@ -74,14 +89,14 @@ Use the queue pencil to change a pending prompt. Avoid editing saved messages, r
 
 Clearing history keeps timing samples for estimates. The timings table stores the account identifier, model name and recent durations in milliseconds. It contains no prompts or generated text.
 
-The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers are held in memory. The queue database is under `data/_chat-queue/jobs.sqlite` in the Docker host layout. It contains private chat text in plaintext. The directory and file use owner-only permissions. Protect the data volume and its backups as you would the original chats.
+The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers are held in memory. By default, the queue database is at `data/_chat-queue/jobs.sqlite`. It contains private chat text in plaintext. The directory and file use owner-only permissions. Protect the data volume and its backups as you would the original chats.
 
 A waiting job contains the model prompt and request settings. Failed jobs keep their request for retry. A pending save keeps the finished reply. After a successful save, the queue drops the full prompt and reply, keeping a short message preview and status. Cancelled entries keep the original message until cleared. SillyTavern's own logs and backups follow its normal configuration.
 
 ## Compatibility
 
-Tested on SillyTavern 1.19.1 in a single Docker container with server plugins and native chat integrity checks enabled. Requires Node.js with built-in SQLite support (22.13+ on the Node 22 line, 24 or 26). There are no runtime npm dependencies. The server adapter checks for SillyTavern 1.19.x and wraps its native chat save handler in memory. Review that integration before upgrading. No SillyTavern source files are changed.
+Tested on SillyTavern 1.19.1 on native Node.js and in a single Docker container with server plugins and native chat integrity checks enabled. Requires Node.js with built-in SQLite support (22.13+ on the Node 22 line, 24 or 26). There are no runtime npm dependencies. The server adapter checks for SillyTavern 1.19.x and wraps its native chat save handler in memory. Review that integration before upgrading. No SillyTavern source files are changed.
 
-This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on the container's local SillyTavern port and custom OpenAI-compatible HTTP endpoints on `host.docker.internal`, `127.0.0.1` or `localhost`. The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
+This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on SillyTavern’s local IPv4 port and custom OpenAI-compatible HTTP endpoints on `host.docker.internal`, `127.0.0.1` or `localhost`. The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
 
 Use foreground generation for groups, attachments, commands, tools, custom headers, proxies or custom prompt transformations. Dry runs skip extension generation interceptors. Background replies do not run browser-only output filters, post-generation macros or message-received automations. Keep other background-generation extensions disabled to avoid competing behavior.

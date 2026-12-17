@@ -1,0 +1,61 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { localEndpoint, session } from './model.mjs';
+
+export const pluginVersion = '1.6.0';
+
+// Only query the saved local connection through SillyTavern's normal model
+// list route. Never return model names, addresses, credentials or raw errors.
+export async function modelStatus(req) {
+    if (!req.body?.custom) return 'unsupported';
+    let url;
+    try {
+        const file = path.join(req.user.directories.root, 'settings.json');
+        url = JSON.parse(fs.readFileSync(file, 'utf8')).oai_settings?.custom_url;
+    } catch {
+        return 'settings';
+    }
+    if (!localEndpoint(url)) return 'unsupported';
+    if (url !== req.body.url) return 'unsaved';
+    if (!req.body.model) return 'missing';
+    try {
+        const { port, headers } = session(req);
+        const response = await fetch('http://127.0.0.1:' + port + '/api/backends/chat-completions/status', {
+            method: 'POST',
+            headers,
+            redirect: 'error',
+            signal: AbortSignal.timeout(5000),
+            body: JSON.stringify({ chat_completion_source: 'custom', custom_url: url }),
+        });
+        const data = await response.json();
+        if (!response.ok || data?.error || !Array.isArray(data?.data)) return 'unavailable';
+        return data.data.some((entry) => entry?.id === req.body.model) ? 'available' : 'unlisted';
+    } catch {
+        return 'unavailable';
+    }
+}
+
+export function registerHealth(router, startup, getQueue) {
+    router.post('/health', async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        const owner = req.user?.profile?.handle;
+        if (!owner || !req.user.directories) return res.status(403).json({ error: 'Sign in to SillyTavern.' });
+        const queue = getQueue();
+        const result = {
+            ...startup,
+            pluginVersion,
+            node: process.versions.node,
+            http: !req.socket.encrypted,
+        };
+        if (queue && !queue.closed) {
+            try {
+                result.worker = queue.store.isPaused(owner) ? 'paused' : 'ready';
+                result.database = true;
+            } catch {
+                result.database = false;
+            }
+            if (result.http && result.database) result.model = await modelStatus(req);
+        }
+        res.json(result);
+    });
+}

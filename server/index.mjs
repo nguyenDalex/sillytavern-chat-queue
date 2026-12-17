@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { Queue } from './queue.mjs';
+import { registerHealth } from './health.mjs';
 import { capture, generate, session } from './model.mjs';
 import {
     anchor,
@@ -22,15 +22,14 @@ let queue, barrier;
 const text = (value, max) => typeof value === 'string' && value.trim() && value.length <= max;
 const idPattern = /^[a-f0-9-]{36}$/i;
 
-export async function init(router) {
-    const { getUserDirectories } = await import('../../src/users.js');
-    const { router: chats, trySaveChat } = await import('../../src/endpoints/chats.js');
-    const { getConfigValue } = await import('../../src/util.js');
-    if (!getConfigValue('backups.chat.checkIntegrity', true, 'boolean'))
-        throw new Error('Chat integrity checks are required.');
-    const version = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url))).version;
-    if (!/^1\.19\./.test(version))
-        throw new Error('Review the chat save integration for this version of SillyTavern.');
+export function jobDetail(job) {
+    // For a new turn, the first checkpoint is also stored as the primary
+    // response. For Add swipes, every checkpoint is an additional choice.
+    const extras = job.alternatives?.slice(job.replyCount ? 1 : 0);
+    return { message: job.message, reply: job.reply, swipes: extras?.map((item) => item.reply) };
+}
+
+function openQueue(Queue, getUserDirectories, trySaveChat) {
     const store = path.join(globalThis.DATA_ROOT, '_chat-queue');
     fs.mkdirSync(store, { recursive: true, mode: 0o700 });
     if (!fs.lstatSync(store).isDirectory()) throw new Error('Invalid queue directory.');
@@ -39,16 +38,37 @@ export async function init(router) {
     if (existing && !existing.isFile()) throw new Error('Invalid queue database.');
     fs.closeSync(fs.openSync(file, 'a', 0o600));
     fs.chmodSync(file, 0o600);
-    barrier = nativeSaveBarrier(chats);
+
+    return new Queue(file, {
+        check: (job) => checkTarget(getUserDirectories(job.owner), job),
+        save: (job) => saveTurn(getUserDirectories(job.owner), job, trySaveChat, barrier),
+        generate,
+    });
+}
+
+export async function init(router) {
+    // Keep diagnostics available if a prerequisite fails. Do not register
+    // any job routes until the database and native save barrier are ready.
+    const startup = {};
+    registerHealth(router, startup, () => queue);
     try {
-        queue = new Queue(file, {
-            check: (job) => checkTarget(getUserDirectories(job.owner), job),
-            save: (job) => saveTurn(getUserDirectories(job.owner), job, trySaveChat, barrier),
-            generate,
-        });
+        startup.version = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url))).version;
+        if (!/^1\.19\./.test(startup.version)) throw new Error('Unsupported SillyTavern version.');
+        const { getConfigValue } = await import('../../src/util.js');
+        startup.integrity = getConfigValue('backups.chat.checkIntegrity', true, 'boolean');
+        if (!startup.integrity) throw new Error('Chat integrity checks are required.');
+        startup.sqlite = false;
+        const { Queue } = await import('./queue.mjs');
+        startup.sqlite = true;
+        const { getUserDirectories } = await import('../../src/users.js');
+        const { router: chats, trySaveChat } = await import('../../src/endpoints/chats.js');
+        barrier = nativeSaveBarrier(chats);
+        startup.database = false;
+        queue = openQueue(Queue, getUserDirectories, trySaveChat);
     } catch (err) {
-        barrier.detach();
-        throw err;
+        barrier?.detach();
+        console.error('[chat-queue] Disabled. Open Queue diagnostics.', err.message);
+        return;
     }
 
     // Use the authenticated request's profile. No owner, credential, folder or
@@ -117,10 +137,7 @@ export async function init(router) {
     post('/action', (owner, dirs, body) => queue.action(owner, body.id, body.action, body));
     post('/edit', (owner, dirs, body) => queue.edit(owner, body));
     post('/read', (owner, dirs, body) => queue.markRead(owner, body.ids));
-    post('/detail', (owner, dirs, body) => {
-        const job = queue.get(owner, body.id);
-        return { message: job.message, reply: job.reply, swipes: job.alternatives?.map((item) => item.reply) };
-    });
+    post('/detail', (owner, dirs, body) => jobDetail(queue.get(owner, body.id)));
     post('/target', (owner, dirs, body) => {
         const job = queue.get(owner, body.id);
         const { rows } = readChat(dirs, job);

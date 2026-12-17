@@ -819,3 +819,33 @@ dialog.cq-editor {
         min-height: 44px;
     }
 }
+
+dialog.cq-diagnostics {
+    width: min(424px, 94vw);
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    text-align: left;
+}
+.cq-diag-line, .cq-diag-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.cq-diag-line strong { font-size: 18px; }
+.cq-diag-list {
+    margin: 14px 0;
+    padding: 10px 0;
+    border-block: 1px solid var(--cq-border);
+}
+.cq-diag-list .cq-diag-line { padding: 5px 0; font-size: 14px; }
+.cq-diag-line b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.cq-diag-line span i { width: 22px; color: var(--cq-accent); }
+.cq-diag-warn span i, .cq-diag-warn b { color: var(--cq-warn); }
+.cq-diag-note, .cq-diag-hint { color: var(--cq-muted); font-size: 13px; }
+.cq-diag-hint { margin: 0 0 6px 22px; overflow-wrap: anywhere; }
+.cq-diag-actions { margin-top: 16px; flex-wrap: wrap; }
+.cq-diag-actions button { flex: auto; }
+.cq-diag-actions button:disabled { opacity: .6; }
+.cq-diagnostics .cq-diag-actions button:last-child { background: var(--cq-accent); color: #112e2a; }

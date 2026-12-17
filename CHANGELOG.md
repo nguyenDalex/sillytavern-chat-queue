@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- Install both components with a single command for native SillyTavern or Docker mounts.
+- Check the installation and model list from the queue gear, including when the worker is unavailable. Copy a report containing versions and predefined results.
+- Show the first response once in recovery, followed by just the extra swipes.
+- Add screenshots, a demo and browser regression tests covering mobile input and background processing after Chromium exits.
+
 ## 1.5.0
 
 - Use the arrow on Queue to select extra swipes. The button shows the number of alternatives and keeps your previous total.

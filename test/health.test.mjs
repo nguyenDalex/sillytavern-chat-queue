@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { checks, clientVersion, reportText } from '../client/report.js';
+import { modelStatus, pluginVersion, registerHealth } from '../server/health.mjs';
+import { jobDetail } from '../server/index.mjs';
+
+test('recovery distinguishes the first response from extra swipes even with duplicate text', () => {
+    const alternatives = ['one', 'one', 'two'].map((reply) => ({ reply }));
+    const batch = { message: 'prompt', replyCount: 4, reply: 'one', alternatives };
+    assert.deepEqual(jobDetail(batch), { message: 'prompt', reply: 'one', swipes: ['one', 'two'] });
+    assert.deepEqual(jobDetail({ kind: 'swipe', alternatives }).swipes, ['one', 'one', 'two']);
+    assert.deepEqual(jobDetail({ ...batch, alternatives: alternatives.slice(0, 1) }).swipes, []);
+    assert.equal(jobDetail({ reply: 'answer' }).reply, 'answer');
+});
+
+test('client, plugin and release versions match', () => {
+    const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url)));
+    assert.equal(pkg.version, clientVersion);
+    assert.equal(pkg.version, pluginVersion);
+});
+
+test('reports allow only fixed descriptions and numeric versions', () => {
+    const injected = 'private message or key';
+    const health = {
+        pluginVersion,
+        version: '1.19.1',
+        node: injected,
+        worker: injected,
+        model: injected,
+        error: injected,
+    };
+    const report = reportText(checks(health));
+    assert.doesNotMatch(report, /private|message or key/);
+    assert.match(report, /Node.js: Unknown/);
+    assert.match(report, /Selected model: Unchecked/);
+    assert.doesNotMatch(reportText(checks({ pluginVersion: injected }, injected)), /private/);
+    assert.match(reportText(checks(null, '1.19.1')), /Server plugin: Unreachable/);
+});
+
+test('diagnostics give specific guidance for incompatible versions, integrity and database failures', () => {
+    const hints = (health) =>
+        checks({ pluginVersion, ...health })
+            .map((row) => row.hint)
+            .join(' ');
+    assert.match(hints({ version: '1.20.0' }), /1.19.x/);
+    assert.match(hints({ pluginVersion: '1.5.0' }), /Update both/);
+    assert.match(hints({ integrity: false }), /checkIntegrity/);
+    assert.match(hints({ database: false }), /permissions/);
+    assert.match(hints({ sqlite: false }), /SQLite/);
+    assert.match(hints({ http: false }), /local HTTP/);
+    assert.match(hints({ model: 'unavailable' }), /models/);
+});
+
+test('health requires sign-in, reads only the current pause state and handles closed storage', async () => {
+    let handler;
+    const queue = {
+        store: {
+            isPaused(owner) {
+                assert.equal(owner, 'alice');
+                return true;
+            },
+        },
+    };
+    registerHealth(
+        {
+            post: (route, fn) => {
+                assert.equal(route, '/health');
+                handler = fn;
+            },
+        },
+        { version: '1.19.1' },
+        () => queue
+    );
+    let status;
+    const res = {
+        set() {},
+        status(code) {
+            status = code;
+            return this;
+        },
+        json(data) {
+            this.data = data;
+        },
+    };
+    await handler({}, res);
+    assert.equal(status, 403);
+    const req = {
+        user: { profile: { handle: 'alice' }, directories: {} },
+        body: { owner: 'bob' },
+        socket: {},
+    };
+    await handler(req, res);
+    assert.equal(res.data.worker, 'paused');
+    assert.equal(res.data.database, true);
+    queue.store.isPaused = () => {
+        throw Error('private storage path');
+    };
+    await handler(req, res);
+    assert.equal(res.data.database, false);
+    assert.doesNotMatch(JSON.stringify(res.data), /private|alice|bob/);
+});
+
+test('model check uses only saved local endpoints and never generates or echoes errors', async (t) => {
+    const root = fs.mkdtempSync(path.join(tmpdir(), 'cq-health-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const url = 'http://localhost:1234/v1';
+    const save = (custom_url) =>
+        fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({ oai_settings: { custom_url } }));
+    const req = {
+        user: { directories: { root } },
+        body: { custom: true, url, model: 'demo' },
+        socket: { localPort: 12345 },
+        headers: {},
+    };
+    const call = t.mock.method(globalThis, 'fetch', async () => {
+        throw Error('private path');
+    });
+    assert.equal(await modelStatus(req), 'settings');
+    save('https://example.org');
+    assert.equal(await modelStatus(req), 'unsupported');
+    save(url + '/other');
+    assert.equal(await modelStatus(req), 'unsaved');
+    assert.equal(call.mock.callCount(), 0);
+    save(url);
+    assert.equal(await modelStatus(req), 'unavailable');
+    const [endpoint, params] = call.mock.calls[0].arguments;
+    assert.equal(endpoint, 'http://127.0.0.1:12345/api/backends/chat-completions/status');
+    assert.equal(params.redirect, 'error');
+    assert.deepEqual(JSON.parse(params.body), { chat_completion_source: 'custom', custom_url: url });
+    call.mock.mockImplementation(async () => Response.json({ data: [{ id: 'demo' }] }));
+    assert.equal(await modelStatus(req), 'available');
+    req.body.model = 'other';
+    assert.equal(await modelStatus(req), 'unlisted');
+});

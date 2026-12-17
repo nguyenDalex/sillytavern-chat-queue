@@ -83,7 +83,7 @@ export async function review(job) {
     done.onclick = () => dialog.close();
     for (const [name, value] of [
         ['Message', detail.message],
-        ['Reply', detail.reply],
+        ['First response', detail.reply],
         ...(detail.swipes ?? []).map((reply, i) => ['Swipe ' + (i + 1), reply]),
     ]) {
         if (!value) continue;

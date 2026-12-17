@@ -13,7 +13,10 @@ function layout(t) {
     const server = path.join(site, 'plugins', 'ChatQueue');
     for (const folder of [client, server]) fs.mkdirSync(path.dirname(folder));
     const run = (part) =>
-        spawnSync(process.execPath, [path.join(root, 'install.mjs'), site, part], { cwd: site, encoding: 'utf8' });
+        spawnSync(process.execPath, [path.join(root, 'install.mjs'), site, part], {
+            cwd: site,
+            encoding: 'utf8',
+        });
     return { client, server, run };
 }
 
@@ -51,4 +54,18 @@ test('browser manifest and project metadata agree on version and author', () => 
     assert.equal(pkg.version, manifest.version);
     assert.equal(pkg.author, manifest.author);
     assert.equal(pkg.private, true);
+});
+
+test('native install detects server.js and creates the third-party and plugins directories', (t) => {
+    const site = fs.mkdtempSync(path.join(tmpdir(), 'native install-'));
+    t.after(() => fs.rmSync(site, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(site, 'server.js'), '');
+    const extensions = path.join(site, 'public/scripts/extensions');
+    fs.mkdirSync(extensions, { recursive: true });
+    const run = () => spawnSync(process.execPath, [path.join(root, 'install.mjs'), site]);
+    assert.equal(run().status, 0);
+    assert.ok(fs.existsSync(path.join(extensions, 'third-party/ChatQueue/manifest.json')));
+    assert.ok(fs.existsSync(path.join(site, 'plugins/ChatQueue/health.mjs')));
+    assert.ok(!fs.existsSync(path.join(site, 'extensions')));
+    assert.equal(run().status, 0);
 });

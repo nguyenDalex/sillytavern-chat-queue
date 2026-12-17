@@ -2,16 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const [site, component = 'both'] = process.argv.slice(2);
-const mounts = { server: 'plugins', client: 'extensions' };
+const native = site && fs.existsSync(path.resolve(site, 'server.js'));
+const mounts = { server: 'plugins', client: native ? 'public/scripts/extensions/third-party' : 'extensions' };
 const markerText = 'Chat Queue\n';
 if (!site || !['client', 'server', 'both'].includes(component)) {
-    throw Error('Use node install.mjs <SillyTavern Docker folder> [client|server|both]');
+    throw Error('Use node install.mjs <SillyTavern folder> [client|server|both]');
 }
 
 function inspect(part) {
     const mount = path.resolve(site, mounts[part]);
-    if (!fs.statSync(mount, { throwIfNoEntry: false })?.isDirectory()) {
-        throw Error('Missing SillyTavern mount at ' + mount);
+    const parent = native && part === 'client' ? path.dirname(mount) : path.resolve(site);
+    const dir = fs.statSync(mount, { throwIfNoEntry: false });
+    if (dir ? !dir.isDirectory() : !native || !fs.statSync(parent, { throwIfNoEntry: false })?.isDirectory()) {
+        throw Error('Missing SillyTavern directory at ' + mount);
     }
     const target = path.join(mount, 'ChatQueue');
     const marker = path.join(target, '.chat-queue-install');
@@ -40,6 +43,7 @@ const parts = component === 'both' ? Object.keys(mounts) : [component];
 const plan = parts.map(inspect);
 for (const { target, marker, existing, source, files } of plan) {
     if (!existing) {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.mkdirSync(target);
         fs.writeFileSync(marker, markerText, { flag: 'wx' });
     }

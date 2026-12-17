@@ -1,0 +1,79 @@
+import { button, el, icon } from './dom.js';
+import { context, request, supportsQueue } from './integration.js';
+import { checks, reportText } from './report.js';
+
+async function inspect() {
+    const c = context();
+    const { custom_url, custom_model } = c.chatCompletionSettings;
+    const body = supportsQueue(c) ? { custom: true, url: custom_url, model: custom_model } : {};
+    const health = await request('health', body).catch(() => null);
+    if (health) return checks(health);
+    const info = await fetch('/version', { signal: AbortSignal.timeout(4000) })
+        .then((r) => r.json())
+        .catch(() => null);
+    return checks(null, info?.pkgVersion);
+}
+
+export function showDiagnostics() {
+    const dialog = el('dialog', 'cq-review cq-diagnostics');
+    dialog.setAttribute('aria-label', 'Queue diagnostics');
+    const header = el('div', 'cq-diag-line');
+    const close = button('cq-link', 'Close diagnostics', 'xmark');
+    close.onclick = () => dialog.close();
+    header.append(el('strong', '', 'Queue diagnostics'), close);
+    const status = el('div', 'cq-diag-note');
+    status.setAttribute('role', 'status');
+    const list = el('div', 'cq-diag-list');
+    const actions = el('div', 'cq-diag-actions');
+    const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
+    const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
+    actions.append(run, copy);
+    const manual = el('pre', '');
+    manual.hidden = true;
+    let report;
+    copy.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(report);
+            status.textContent = 'Diagnostics copied.';
+        } catch {
+            manual.textContent = report;
+            manual.hidden = false;
+            manual.scrollIntoView({ block: 'nearest' });
+            status.textContent = 'Select and copy the report below.';
+        }
+    };
+    async function refresh() {
+        run.disabled = copy.disabled = manual.hidden = true;
+        status.textContent = 'Checking installation and model list…';
+        list.replaceChildren();
+        const rows = await inspect();
+        if (!dialog.open) return;
+        report = reportText(rows);
+        for (const { label, value, hint } of rows) {
+            const row = el('div', 'cq-diag-line');
+            const name = el('span', '');
+            name.append(icon(hint ? 'triangle-exclamation' : value === 'Unchecked' ? 'minus' : 'check'), label);
+            row.append(name, el('b', '', value));
+            list.append(row);
+            if (hint) {
+                row.classList.add('cq-diag-warn');
+                list.append(el('div', 'cq-diag-hint', hint));
+            }
+        }
+        status.textContent = rows.some((row) => row.hint) ? 'Review the highlighted checks.' : 'Checks complete.';
+        run.disabled = copy.disabled = false;
+    }
+    run.onclick = refresh;
+    dialog.append(
+        header,
+        status,
+        list,
+        el('div', 'cq-diag-note', 'Copies only versions and check results. No chats, names, addresses or keys.'),
+        actions,
+        manual
+    );
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    refresh();
+}

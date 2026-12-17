@@ -125,7 +125,7 @@ export class JobStore {
     list(owner) {
         return {
             jobs: this.sql.list.all(owner).map((row) => JSON.parse(row.summary)),
-            paused: Boolean(this.sql.paused.get(owner)?.paused),
+            paused: this.isPaused(owner),
         };
     }
 
@@ -139,6 +139,10 @@ export class JobStore {
         const samples = row ? JSON.parse(row.samples) : [];
         samples.push(duration);
         this.sql.remember.run(owner, model, JSON.stringify(samples.slice(-SAMPLE_LIMIT)));
+    }
+
+    isPaused(owner) {
+        return Boolean(this.sql.paused.get(owner)?.paused);
     }
 
     setPaused(owner, paused) {

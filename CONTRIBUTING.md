@@ -1,6 +1,6 @@
 # Contributing to SillyTavern Chat Queue
 
-Use Node.js 22 (22.13 or newer), 24 or 26. Clone or extract the project outside a live SillyTavern data directory. Run `npm test` from the root. No model, API key, account or package installation is needed for the automated suite.
+Use Node.js 22 (22.13 or newer), 24 or 26. Clone or extract the project outside a live SillyTavern data directory. Run `npm test` from the root. No model, API key, account or package installation is needed for the unit suite.
 
 ## Before opening a pull request
 
@@ -30,3 +30,15 @@ Keep the save sequence intact. The worker records the finished reply in SQLite b
 Run `npm test` to check keyboard handling, queue summaries, read eligibility, prompt cleanup, file integrity, save coordination, recovery, account isolation, request capture, stream parsing and scheduling. The tests use isolated temporary directories and fake model calls.
 
 For a live check, pause the queue, stage one message in each of two disposable chats and reverse the order. Close other SillyTavern sessions, resume and close the final tab during the first generation. Check both chat files and the SQLite state before reopening. Each chat should contain one new user and assistant pair sharing a job ID. The second generation should start after the first finishes. Reopen the circle and verify both saved rows open their respective conversations. If history contains only disposable entries, compare chat file hashes before and after clearing the list.
+
+## Browser regression tests
+
+Use Node 24 and a clean SillyTavern 1.19.1 checkout with its dependencies installed. The browser workflow pins the exact revision. From this repository, run
+
+```sh
+npm ci --prefix test/browser --ignore-scripts
+test/browser/node_modules/.bin/playwright install chromium --only-shell
+ST_DIR="/path/to/clean/SillyTavern" npm run test:browser
+```
+
+The tests install the queue in a temporary copy with fictional characters, a local mock model and a fresh profile. They exercise desktop Enter, touch controls, a simulated mobile keyboard event, diagnostics and recovery guidance. The first test blocks the model until Chromium exits, verifies all three chat files, then launches a new browser to check the native swipe controls. The second checks that disabling integrity blocks queue access while keeping diagnostics available. Set `CAPTURE_DIR` to a scratch directory to capture the interface. Playwright is only a test dependency.

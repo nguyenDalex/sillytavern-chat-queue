@@ -1,3 +1,4 @@
+import { showDiagnostics } from './diagnostics.js';
 import { createQueueButton } from './swipe-options.js';
 import { button, el, icon } from './dom.js';
 import { bindQueueInput } from './input.js';
@@ -114,7 +115,9 @@ export function createPanel(handlers) {
     heading.append(el('strong', '', 'Chat queue'), summary, eta);
     const pause = button('cq-control', 'Pause queue');
     const close = button('cq-icon', 'Close queue', 'xmark');
-    header.append(heading, pause, close);
+    const gear = button('cq-icon', 'Queue diagnostics', 'gear');
+    gear.onclick = showDiagnostics;
+    header.append(heading, pause, gear, close);
 
     const { list, render: renderList, cancelDrag } = createJobList(panel, handlers);
     const { setting, updateShortcut } = shortcutSetting(add, handlers.submit);
