@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+
+- Choose 1–10 total reply choices when queueing a new message, with a remembered composer selector.
+- Generate the first reply and its alternatives as one recoverable queue item and save them as native swipes.
+
 ## 1.3.0
 
 - Queue 1–10 new native swipes on a saved character reply and keep the current selection.

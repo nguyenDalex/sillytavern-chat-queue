@@ -105,7 +105,10 @@ export function checkTarget(dirs, job) {
         matches[0].is_user &&
         !matches[1].is_user &&
         matches[0].mes === job.message &&
-        matches[1].mes === job.reply
+        matches[1].mes === job.reply &&
+        (!job.replyCount ||
+            (matches[1].swipes?.length === job.alternatives?.length &&
+                matches[1].swipes.every((text, i) => text === job.alternatives[i].reply)))
     )
         return { ...chat, saved: true };
     if (matches.length || chat.revision !== job.revision) throw changed();
@@ -212,7 +215,8 @@ export function turn(job) {
         extra: { chat_queue: { id: job.id }, isSmallSys: false },
     };
     if (job.persona) user.force_avatar = job.persona;
-    const info = replyInfo(job, job);
+    const choices = job.replyCount ? job.alternatives : [job];
+    const info = replyInfo(job, choices[0]);
     return [
         user,
         {
@@ -222,8 +226,8 @@ export function turn(job) {
             ...info,
             mes: job.reply,
             swipe_id: 0,
-            swipes: [job.reply],
-            swipe_info: [info],
+            swipes: choices.map((choice) => choice.reply),
+            swipe_info: choices.map((choice) => replyInfo(job, choice)),
         },
     ];
 }

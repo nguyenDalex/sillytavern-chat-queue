@@ -26,6 +26,7 @@ function summarize(job) {
         'unread',
         'kind',
         'swipeCount',
+        'replyCount',
         'generated',
         'stepStarted',
         'elapsedMs',
@@ -34,7 +35,9 @@ function summarize(job) {
     return {
         ...summary,
         preview: preview(job.message),
-        hasReply: Boolean(job.reply || (job.state === 'review' && job.alternatives?.length)),
+        hasReply: job.replyCount
+            ? job.state === 'review'
+            : Boolean(job.reply || (job.state === 'review' && job.alternatives?.length)),
     };
 }
 

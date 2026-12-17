@@ -551,3 +551,34 @@ test('swipe requests require the matching mode and a single generation per call'
     assert.throws(() => capture(data, url));
     assert.throws(() => capture({ ...data, n: 2 }, url, 'swipe'));
 });
+
+test('a new message batch uses one prompt, checkpoints choices and keeps the first reply selected', async (t) => {
+    let calls = 0,
+        saved;
+    const { q } = fixture(t, {
+        generate(payload) {
+            assert.equal(payload.type, 'normal');
+            if (++calls === 2) throw Error('offline');
+            return { reply: 'Choice ' + calls, finish: 'stop' };
+        },
+        save(job) {
+            saved = job;
+            return 'new';
+        },
+    });
+    q.add({ ...job('batch'), replyCount: 3, generated: 0, alternatives: [], payload: { type: 'normal' } });
+    await q.work;
+    assert.equal(q.get('alice', 'batch').generated, 1);
+    assert.equal(q.list('alice').jobs[0].hasReply, false);
+    assert.equal(q.get('alice', 'batch').reply, 'Choice 1');
+    q.connect('alice', {});
+    q.action('alice', 'batch', 'retry');
+    await q.work;
+    assert.equal(calls, 4);
+    assert.deepEqual(
+        saved.alternatives.map((x) => x.reply),
+        ['Choice 1', 'Choice 3', 'Choice 4']
+    );
+    assert.equal(saved.reply, 'Choice 1');
+    assert.equal(q.get('alice', 'batch').state, 'completed');
+});

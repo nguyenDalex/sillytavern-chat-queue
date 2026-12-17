@@ -184,3 +184,28 @@ test('a changed chat or a greeting cannot receive queued swipes', async (t) => {
     Object.assign(fresh.job, { kind: 'swipe', generated: 2, alternatives: job.alternatives });
     await assert.rejects(fresh.save(), /saved text reply/);
 });
+
+test('a new message batch writes one turn with native swipe choices and retries without duplication', async (t) => {
+    const { job, dirs, save } = fixture(t);
+    Object.assign(job, {
+        replyCount: 3,
+        generated: 3,
+        reply: 'First',
+        alternatives: [
+            { reply: 'First', started: 2, ended: 3 },
+            { reply: 'Second', started: 4, ended: 5 },
+            { reply: 'Third', started: 6, ended: 7 },
+        ],
+    });
+    await save();
+    await save(() => assert.fail('duplicate write'));
+    const { rows } = readChat(dirs, job);
+    assert.equal(rows.length, 4);
+    assert.equal(rows.at(-2).mes, 'Question');
+    assert.equal(rows.at(-1).mes, 'First');
+    assert.equal(rows.at(-1).swipe_id, 0);
+    assert.deepEqual(rows.at(-1).swipes, ['First', 'Second', 'Third']);
+    assert.equal(rows.at(-1).swipe_info.length, 3);
+    job.alternatives[2].reply = 'Changed';
+    await assert.rejects(save(), /changed/);
+});

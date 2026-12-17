@@ -99,6 +99,25 @@ export function createPanel(handlers) {
     const add = button('cq-add', 'Queue message', 'layer-group', 'Queue');
     add.id = 'cq-add';
     document.getElementById('rightSendForm').prepend(add);
+    const replies = el('select', 'cq-replies');
+    replies.id = 'cq-replies';
+    replies.setAttribute('aria-label', 'Replies for new message, including the first reply');
+    replies.title = 'Total reply choices for the next queued message';
+    for (let i = 1; i <= 10; i++) replies.add(new Option(i + (i === 1 ? ' reply' : ' replies'), String(i)));
+    try {
+        replies.value = localStorage.getItem('chat-queue.replies.v1') || '1';
+    } catch {
+        /* private browser */
+    }
+    if (!replies.value) replies.value = '1';
+    replies.onchange = () => {
+        try {
+            localStorage.setItem('chat-queue.replies.v1', replies.value);
+        } catch {
+            /* session only */
+        }
+    };
+    document.getElementById('rightSendForm').prepend(replies);
     const strip = button('cq-strip', 'View queued message');
     document.getElementById('send_form').prepend(strip);
 
@@ -170,6 +189,8 @@ export function createPanel(handlers) {
         pause.title = paused ? 'Resume queue' : 'Pause after the current reply';
         pause.setAttribute('aria-label', verb + ' queue');
         add.hidden = !view.hasChat;
+        replies.hidden = !view.hasChat;
+        replies.disabled = busy || !!mine || offline;
         add.disabled = busy || !!mine || offline;
         strip.hidden = !mine;
         if (mine)
@@ -218,6 +239,7 @@ export function createPanel(handlers) {
 
     return {
         render,
+        replyCount: () => Number(replies.value),
         warn,
         updateShortcut,
         isOpen: () => !panel.hidden,

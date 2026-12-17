@@ -81,7 +81,7 @@ function start() {
             return;
         }
         return perform(async () => {
-            accept(await enqueue());
+            accept(await enqueue(0, panel.replyCount()));
             panel.reset();
         });
     }

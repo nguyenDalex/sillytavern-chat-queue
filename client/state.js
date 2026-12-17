@@ -47,6 +47,16 @@ export function etaText({ etaMs, etaState }) {
 }
 
 export function preview(job) {
+    if (job.replyCount) {
+        const count = job.state === 'completed' ? job.generated : job.replyCount;
+        return (
+            (job.state === 'running'
+                ? 'Reply ' + (job.generated + 1) + ' of ' + count
+                : count + ' reply choices') +
+            ' · ' +
+            job.preview
+        );
+    }
     if (job.kind !== 'swipe') return job.preview;
     const count = job.state === 'completed' ? job.generated : job.swipeCount;
     const noun = count === 1 ? ' swipe' : ' swipes';

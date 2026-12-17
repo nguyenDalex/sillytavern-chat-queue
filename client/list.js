@@ -41,7 +41,7 @@ function createRow(job, waiting, handlers) {
             controls.prepend(grip);
             controls.classList.add('cq-movable');
         }
-        if (!job.editing && job.kind !== 'swipe')
+        if (!job.editing && job.kind !== 'swipe' && !job.generated)
             control('edit', 'Edit queued message', 'pen', () => handlers.edit(job));
         if (job.position > 1) control('up', 'Move up', 'arrow-up');
         if (job.position < waiting) control('down', 'Move down', 'arrow-down');

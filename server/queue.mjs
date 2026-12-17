@@ -69,7 +69,8 @@ export class Queue {
                 old.chat !== job.chat ||
                 old.message !== job.message ||
                 old.kind !== job.kind ||
-                old.swipeCount !== job.swipeCount
+                old.swipeCount !== job.swipeCount ||
+                old.replyCount !== job.replyCount
             )
                 throw new Problem('Request ID already used.');
             return;
@@ -85,7 +86,7 @@ export class Queue {
     // only delay generation for the duration of one lease.
     edit(owner, { id, action, token, message }) {
         const job = this.get(owner, id);
-        if (job.state !== 'waiting' || job.kind === 'swipe')
+        if (job.state !== 'waiting' || job.kind === 'swipe' || job.generated)
             throw new Problem('Only waiting messages can be edited.');
         let editor = this.editors.get(id);
         if (action === 'begin') {
@@ -155,7 +156,7 @@ export class Queue {
     updateJob(job, action) {
         const { owner, id, state } = job;
         if (action === 'cancel' && ['waiting', 'running'].includes(state)) {
-            if (job.kind === 'swipe' && job.generated) {
+            if (job.generated) {
                 // Stop the remaining calls but keep all checkpointed alternatives.
                 this.store.record(this.readyToSave({ ...job, ended: job.alternatives.at(-1).ended }));
             } else this.store.record({ ...job, state: 'cancelled', payload: null, ended: Date.now() });
@@ -233,8 +234,8 @@ export class Queue {
             const payload = { ...running.payload };
             // With a fixed seed, repeating the exact same request tends to
             // duplicate the selected answer. Keep each alternative reproducible.
-            if (job.kind === 'swipe' && Number.isInteger(payload.seed) && payload.seed >= 0) {
-                payload.seed = (payload.seed + job.generated + job.seedOffset) % 2147483647;
+            if ((job.kind === 'swipe' || job.replyCount) && Number.isInteger(payload.seed) && payload.seed >= 0) {
+                payload.seed = (payload.seed + job.generated + (job.seedOffset ?? 0)) % 2147483647;
             }
             result = await this.services.generate(
                 payload,
@@ -263,15 +264,16 @@ export class Queue {
             chars: result.reply.length,
             elapsedMs: (job.elapsedMs ?? 0) + elapsed,
         };
-        if (job.kind === 'swipe') {
+        if (job.kind === 'swipe' || job.replyCount) {
             completed.alternatives = [...job.alternatives, { ...result, started: now, ended }];
             completed.generated = completed.alternatives.length;
+            if (job.replyCount) completed.reply = completed.alternatives[0].reply;
             completed.finish = ['length', 'max_tokens'].includes(job.finish) ? job.finish : result.finish;
         } else Object.assign(completed, result);
 
         // Each model call has its own checkpoint. Return to the scheduler
         // between swipes so pausing, cancelling and restarting are safe.
-        const more = job.kind === 'swipe' && completed.generated < completed.swipeCount;
+        const more = completed.generated < (job.swipeCount ?? job.replyCount);
         const checkpoint = more ? { ...completed, state: 'waiting', chars: 0 } : this.readyToSave(completed);
         this.store.record(checkpoint);
         try {

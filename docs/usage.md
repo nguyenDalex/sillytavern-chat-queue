@@ -14,6 +14,10 @@
 
 ### Adding swipes
 
+For a new message, choose **1–10 replies** beside the composer before pressing Enter or Queue. This is the total number of choices, including the first response. For example, **4 replies** generates the first response and three alternatives in one queue item. The first response stays selected. The picker remembers your last choice on this browser. Set it to **1 reply** for an ordinary turn.
+
+All choices answer the same message using the context captured when you queued it. They are generated one at a time and saved together as one user turn and one assistant turn with native swipes. You can close the browser as soon as the batch is accepted. The server and model must stay running.
+
 Open a saved one-to-one conversation ending with a character’s plain text reply. Open the numbered circle, choose **1–10** under **Last reply**, then select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
 
 The count is the number of additional choices. If the reply already has two choices, adding three gives you five. The batch uses one queue slot and shows progress such as **Swipe 2 of 3**. When it finishes, use SillyTavern’s native arrows or swipe counter. The previously selected reply stays selected.

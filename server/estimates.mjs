@@ -33,7 +33,8 @@ export function estimateQueue(snapshot, times, now = Date.now()) {
         }
         const typical = estimates.get(job.model);
         const elapsed = job.state === 'running' ? Math.max(0, now - (job.stepStarted ?? job.started)) : 0;
-        const remaining = job.kind === 'swipe' ? job.swipeCount - job.generated : 1;
+        const remaining =
+            job.kind === 'swipe' || job.replyCount ? (job.swipeCount ?? job.replyCount) - job.generated : 1;
         if (!typical) reason = 'learning';
         else if (elapsed >= typical) reason = 'overrun';
         if (reason) job.etaState = reason;

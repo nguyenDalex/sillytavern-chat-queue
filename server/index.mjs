@@ -73,9 +73,13 @@ export async function init(router) {
     post('/anchor', (owner, dirs, body) => ({ revision: anchor(dirs, body, body.view) }));
     post('/enqueue', (owner, dirs, body) => {
         const swiping = body.kind === 'swipe';
+        const replyCount = body.replyCount ?? 1;
         if (
             typeof body.id !== 'string' ||
             !idPattern.test(body.id) ||
+            !Number.isInteger(replyCount) ||
+            replyCount < 1 ||
+            replyCount > 10 ||
             (swiping
                 ? !Number.isInteger(body.swipeCount) || body.swipeCount < 1 || body.swipeCount > 10
                 : !text(body.message, 32000)) ||
@@ -102,6 +106,7 @@ export async function init(router) {
             user,
             message: swiping ? 'Add ' + body.swipeCount + (body.swipeCount === 1 ? ' swipe' : ' swipes') : message,
             ...(swiping ? { kind: 'swipe', swipeCount: body.swipeCount, generated: 0, alternatives: [] } : {}),
+            ...(!swiping && replyCount > 1 ? { replyCount, generated: 0, alternatives: [] } : {}),
             integrity,
             revision,
             persona,

@@ -69,7 +69,7 @@ export async function request(route, body = {}) {
 
 let preparing = false;
 let lastAttempt;
-export async function enqueue(swipeCount = 0) {
+export async function enqueue(swipeCount = 0, replyCount = 1) {
     const c = context();
     const target = active();
     const field = composer();
@@ -86,9 +86,9 @@ export async function enqueue(swipeCount = 0) {
         throw new Error('Choose your local Custom Chat Completion connection.');
     }
     const settings = structuredClone(c.chatCompletionSettings);
-    if (swiping) settings.n = 1;
+    if (swiping || replyCount > 1) settings.n = 1;
     const model = getChatCompletionModel(settings);
-    const key = JSON.stringify([target, swiping ? swipeCount : raw, model, settings.custom_url]);
+    const key = JSON.stringify([target, swiping ? swipeCount : raw, replyCount, model, settings.custom_url]);
     const id = lastAttempt?.key === key ? lastAttempt.id : requestId();
     const message = swiping
         ? undefined
@@ -150,7 +150,7 @@ export async function enqueue(swipeCount = 0) {
         const state = await request('enqueue', {
             ...target,
             id,
-            ...(swiping ? { kind, swipeCount } : {}),
+            ...(swiping ? { kind, swipeCount } : { replyCount }),
             revision,
             user: c.name1,
             message,
