@@ -136,6 +136,39 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     const reopened = await open(browser, site.url);
     await reopened.locator('#cq-badge').click();
     await reopened.locator('.cq-completed').nth(2).waitFor();
+    const info = reopened.getByRole('button', { name: 'What does Clear history remove?' });
+    const tip = reopened.getByRole('tooltip');
+    await info.hover();
+    await tip.waitFor();
+    assert.match(await tip.textContent(), /Keeps your chats/);
+    await reopened.keyboard.press('Escape');
+    await tip.waitFor({ state: 'hidden' });
+    await reopened.locator('#cq-menu').waitFor();
+    await info.focus();
+    await tip.waitFor();
+    await reopened.keyboard.press('Escape');
+    const unread = reopened.getByRole('button', { name: 'Mark as read' }).first();
+    await unread.hover();
+    await tip.waitFor();
+    assert.match(await tip.textContent(), /Unread reply/);
+    await unread.click();
+    const saved = reopened.getByRole('button', { name: 'Saved to chat', exact: true });
+    await saved.hover();
+    await tip.waitFor();
+    assert.equal(await tip.textContent(), 'Saved to chat');
+    await reopened.mouse.move(0, 0);
+    await tip.waitFor({ state: 'hidden' });
+    await capture(reopened.locator('#cq-menu'), 'history');
+    const phone = await open(browser, site.url, true);
+    await phone.locator('#cq-badge').tap();
+    await phone.getByRole('button', { name: 'What does Clear history remove?' }).tap();
+    await phone.getByRole('tooltip').waitFor();
+    await capture(phone, 'mobile-info');
+    await phone.getByRole('button', { name: 'What does Clear history remove?' }).tap();
+    await phone.getByRole('tooltip').waitFor({ state: 'hidden' });
+    await phone.getByRole('button', { name: 'Saved to chat', exact: true }).tap();
+    assert.equal(await phone.getByRole('tooltip').textContent(), 'Saved to chat');
+    await phone.close();
     await capture(reopened.locator('#cq-menu'), 'complete');
     await reopened.getByRole('button', { name: /Open Mira/ }).click();
     await reopened.locator('#chat .swipes-counter').filter({ hasText: '1/4' }).waitFor();
@@ -148,6 +181,13 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
         return messages[2]?.getBoundingClientRect().left === messages[0]?.getBoundingClientRect().left;
     });
     await capture(reopened, 'second', { clip: { x: 300, y: 0, width: 600, height: 280 } });
+    await reopened.locator('#cq-badge').click();
+    assert.equal(await reopened.locator('#cq-menu').getByText('Add swipes').count(), 0);
+    await reopened.getByRole('button', { name: 'Close queue' }).click();
+    await reopened.locator('#extensionsMenuButton').click();
+    await reopened.locator('#cq-wand-swipes').click();
+    await reopened.getByRole('button', { name: 'Add swipes' }).waitFor();
+    await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
     await reopened.route('**/api/plugins/chat-queue/*', (route) =>
         route.fulfill({ status: 404, body: 'missing' })
     );
@@ -174,3 +214,57 @@ test('integrity disabled leaves only diagnostics available', { timeout: 60000 },
     assert.match(await page.locator('.cq-diagnostics pre').textContent(), /Chat integrity: Disabled/);
     assert.equal(site.calls.length, 0);
 });
+
+test(
+    'pause holds swipes and accepts a new message in each other chat before resume',
+    { timeout: 90000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser);
+        site.release();
+        const page = await open(browser, site.url);
+        await select(page, examples[0]);
+        const field = page.locator('#send_textarea');
+        await field.fill(examples[0][3]);
+        await field.press('Enter');
+        await page.locator('#chat .mes.last_mes').filter({ hasText: 'Saturn' }).waitFor();
+        const circle = page.locator('#cq-badge');
+        await circle.click();
+        await page.getByRole('button', { name: 'Pause queue' }).click();
+        await page.locator('.cq-strip.cq-held').waitFor();
+        await page.locator('#extensionsMenuButton').click();
+        await page.locator('#cq-wand-swipes').click();
+        await page.locator('.cq-swipe-count').selectOption('2');
+        await page.getByRole('button', { name: 'Add swipes' }).click();
+        await page.locator('.cq-strip').filter({ hasText: 'Swipes queued' }).waitFor();
+        await field.fill('Keep this draft');
+        await field.press('Enter');
+        assert.equal(await field.inputValue(), 'Keep this draft');
+        await page.getByText(/One pending job per chat/).waitFor();
+        await page.getByRole('button', { name: 'Close queue' }).click();
+        await field.fill('');
+        for (const item of examples.slice(1)) {
+            await select(page, item);
+            await page.locator('.cq-strip').filter({ hasText: 'Queue now' }).waitFor();
+            await field.fill(item[3]);
+            if (item === examples[1]) await field.press('Enter');
+            else await page.locator('#cq-add').click();
+            await page.locator('.cq-strip').filter({ hasText: 'Message queued' }).waitFor();
+            assert.equal(await field.inputValue(), '');
+        }
+        await circle.click();
+        await page.locator('.cq-waiting').nth(2).waitFor();
+        const before = site.rows(examples[0]);
+        await page.getByRole('button', { name: 'Clear history', exact: true }).click();
+        await page.locator('.cq-section').waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('.cq-waiting').count(), 3);
+        assert.deepEqual(site.rows(examples[0]), before);
+        await capture(page.locator('#cq-menu'), 'paused');
+        assert.equal(site.calls.length, 1);
+        await page.getByRole('button', { name: 'Resume queue' }).click();
+        await until(() => examples.every((item) => site.rows(item).length === 4), 'staged jobs to finish');
+        assert.equal(site.rows(examples[0])[3].swipes.length, 3);
+        assert.equal(site.calls.length, 5);
+    }
+);

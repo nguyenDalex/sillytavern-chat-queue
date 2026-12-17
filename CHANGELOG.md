@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.1
+
+- Show saved and unread results as compact icons alongside the dismiss button. Move the Clear history explanation into a tooltip that works with touch and keyboard input.
+- Move extra swipes for an existing response to the wand menu. Keep the Queue arrow for new messages.
+- Show when the queue is paused and whether the current chat already has a pending message or swipe batch.
+
 ## 1.6.0
 
 - Install both components with a single command for native SillyTavern or Docker mounts.

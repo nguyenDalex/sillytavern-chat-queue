@@ -13,9 +13,9 @@ Queue a message in one character chat, switch to another and queue the next. Onc
 - Press **Enter** or choose **Queue**. Each job remembers the selected model and local connection.
 - Open the arrow beside **Queue** to select **0–9 extra swipes** for a new message. **Queue +3** saves the first response and three alternatives in one turn.
 - Open the numbered circle to track progress, jump to a chat or see unread replies.
-- Choose **Add swipes** to generate 1–10 alternatives for the latest saved reply. Use SillyTavern’s arrows to browse them.
+- Use the wand menu’s **Queue swipes for last reply** to generate 1–10 alternatives for the latest saved reply. Use SillyTavern’s arrows to browse them.
 - See [estimated time remaining](docs/usage.md#time-estimates) for each item and the whole queue.
-- Pause, edit, cancel or reorder waiting messages with touch, a mouse or arrow buttons.
+- Select **Pause** to queue messages across chats now and **Resume** to run them later. Edit, cancel or reorder waiting messages.
 - Review an unsaved answer if the chat changes while a reply is running.
 
 [Usage, mobile controls and recovery](docs/usage.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md)

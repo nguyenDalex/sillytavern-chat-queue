@@ -10,7 +10,11 @@
 4. Select the **numbered circle** at the end of the top bar to open the dropdown. The count includes waiting, generating and saving items. A moving ring indicates work in progress. An orange dot indicates a problem.
 5. Click any row to open its original chat, including a waiting chat or a saved result. Clear or queue any unsent draft before switching. A strip above the composer shows progress for the current chat.
 
-**Pause** lets the current request finish. **Resume** starts the next request. You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
+**Pause** lets the current generation finish. Keep adding messages with **Enter** or **Queue** in other chats. You can also pause an empty queue and build a list before starting. **Resume** starts the next waiting job. Each chat can have one pending message or swipe batch at a time. Both use a snapshot of that chat and a completed save changes its version.
+
+![Three paused jobs waiting for Resume](paused.png)
+
+You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
 
 ## Queue diagnostics
 
@@ -33,7 +37,7 @@ For a new message, open the arrow on **Queue** and choose **0–9 extra swipes**
 
 All choices answer the same message using the context captured when you queued it. They are generated one at a time and saved together as one user turn and one assistant turn with native swipes. You can close the browser as soon as the batch is accepted. The server and model must stay running.
 
-Open a saved one-to-one conversation ending with a character’s plain text reply. Open the numbered circle, choose **1–10** under **Last reply**, then select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
+Open a saved one-to-one conversation ending with a character’s plain text reply. Select the **wand** beside the composer, choose **Queue swipes for last reply**, pick **1–10** extra swipes and select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
 
 The count is the number of additional choices. If the reply already has two choices, adding three gives you five. The batch uses one queue slot and shows progress such as **Swipe 2 of 3**. When it finishes, use SillyTavern’s native arrows or swipe counter. The previously selected reply stays selected.
 
@@ -51,9 +55,11 @@ The header estimates the time remaining for the queue. Each row estimates when t
 
 A **blue dot** on the circle means you have unread replies. The number inside the circle always counts pending work. Open the menu to see how many replies are unread. Opening the menu leaves them unread.
 
-A reply is marked read when its saved message is loaded in the active, visible chat or when you select the checkmark beside the reply. Read status is stored per SillyTavern account and shared across devices. Existing history from earlier versions starts as read.
+A **hollow blue circle** marks an unread reply. Select it to mark the reply as read without opening the chat. Opening the saved reply in the active, visible chat also marks it read. A **green checkmark** means the reply is saved and read. Read status is stored per SillyTavern account and shared across devices. Existing history from earlier versions starts as read.
 
-**Queue complete** means no messages are waiting, generating, saving or awaiting review. **Clear history** removes saved entries, unread markers and cancelled drafts from this list. All chats and saved messages stay intact. The history holds up to 20 completed or cancelled items.
+**Queue complete** means no messages are waiting, generating, saving or awaiting review. **Clear history** removes saved entries, unread markers and cancelled drafts from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items.
+
+![Compact queue history with saved and unread indicators](history.png)
 
 ### Editing and reordering
 

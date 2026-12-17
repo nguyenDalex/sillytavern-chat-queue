@@ -1,50 +1,11 @@
 import { showDiagnostics } from './diagnostics.js';
+import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
 import { button, el, icon } from './dom.js';
 import { bindQueueInput } from './input.js';
-import { active, canQueueWithEnter, composer, supportsQueue, swipeTarget } from './integration.js';
+import { active, canQueueWithEnter, composer, supportsQueue } from './integration.js';
 import { createJobList } from './list.js';
-import { label, preview, status } from './state.js';
-
-function swipeControls(submit) {
-    const row = el('div', 'cq-swipes');
-    const caption = el('div', 'cq-swipe-caption');
-    const hint = el('small', '');
-    caption.append(el('strong', '', 'Last reply'), hint);
-    const count = el('select', 'cq-swipe-count');
-    count.setAttribute('aria-label', 'Number of extra swipes');
-    const preference = 'chat-queue.swipes.v1';
-    for (let i = 1; i <= 10; i++) count.add(new Option(String(i), String(i)));
-    count.value = '3';
-    try {
-        const value = localStorage.getItem(preference);
-        if (value && Array.from(count.options).some((option) => option.value === value)) count.value = value;
-    } catch {
-        /* private browser */
-    }
-    count.onchange = () => {
-        try {
-            localStorage.setItem(preference, count.value);
-        } catch {
-            /* session only */
-        }
-    };
-    const add = button('cq-control cq-more', 'Add swipes', 'plus', 'Add swipes');
-    add.title = 'Queue alternatives for the last reply and keep the current selection';
-    add.onclick = () => submit(Number(count.value));
-    row.append(caption, count, add);
-    function render(view, busy) {
-        const target = swipeTarget();
-        row.hidden = !target || view.offline;
-        if (!target) return;
-        count.disabled = add.disabled = busy || !!view.mine;
-        const note = view.mine
-            ? 'Chat already queued'
-            : target.choices + (target.choices === 1 ? ' choice' : ' choices') + ' · ' + target.label;
-        if (hint.textContent !== note) hint.textContent = note;
-    }
-    return { row, render };
-}
+import { composerStatus } from './state.js';
 
 function shortcutSetting(add, submit) {
     const setting = el('label', 'cq-enter');
@@ -119,13 +80,13 @@ export function createPanel(handlers) {
     gear.onclick = showDiagnostics;
     header.append(heading, pause, gear, close);
 
-    const { list, render: renderList, cancelDrag } = createJobList(panel, handlers);
+    const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);
     const { setting, updateShortcut } = shortcutSetting(add, handlers.submit);
     const feedback = el('div', 'cq-notice');
     feedback.setAttribute('role', 'status');
 
-    const swipes = swipeControls(handlers.addSwipes);
-    panel.append(header, feedback, swipes.row, list, setting);
+    const updateSwipeAction = addSwipeAction(handlers.addSwipes);
+    panel.append(header, feedback, list, setting);
     document.body.append(panel);
     function position() {
         if (panel.hidden) return;
@@ -141,7 +102,11 @@ export function createPanel(handlers) {
             'px';
     }
     function toggle(show) {
-        if (!show) cancelDrag();
+        if (!show) {
+            feedback.textContent = '';
+            cancelDrag();
+            hideTip();
+        }
         panel.hidden = !show;
         badge.setAttribute('aria-expanded', String(show));
         if (show) {
@@ -170,16 +135,26 @@ export function createPanel(handlers) {
         pause.hidden = offline;
         const verb = paused ? 'Resume' : 'Pause';
         if (pause.textContent !== verb) pause.replaceChildren(icon(paused ? 'play' : 'pause'), verb);
-        pause.title = paused ? 'Resume queue' : 'Pause after the current reply';
+        pause.title = paused
+            ? 'Start waiting jobs'
+            : 'Finish the current generation and hold new jobs until Resume';
         pause.setAttribute('aria-label', verb + ' queue');
         queueButton.render(view.hasChat, busy || !!mine || offline);
-        strip.hidden = !mine;
-        if (mine)
-            strip.textContent =
-                [label[mine.state], status(mine)].filter(Boolean).join(' · ') + '  —  ' + preview(mine);
+        const message = composerStatus(view);
+        strip.hidden = !message;
+        strip.textContent = message;
+        strip.classList.toggle('cq-held', paused && !offline);
+        strip.title = mine ? 'One pending job per chat. Open the queue for details.' : 'Open the queue to resume';
+        strip.setAttribute('aria-label', message + ' · Open queue');
 
-        pause.onclick = () => handlers.action(paused ? 'resume' : 'pause');
-        swipes.render(view, busy);
+        pause.onclick = async () => {
+            await handlers.action(paused ? 'resume' : 'pause');
+            if (!paused && !mine && view.hasChat && !feedback.textContent) {
+                toggle(false);
+                composer().focus({ preventScroll: true });
+            }
+        };
+        updateSwipeAction(!busy && !mine && !offline);
         renderList(view);
     }
 
@@ -223,6 +198,10 @@ export function createPanel(handlers) {
         warn,
         updateShortcut,
         isOpen: () => !panel.hidden,
+        showPending: () => {
+            feedback.textContent = 'One pending job per chat. Your draft is still here.';
+            toggle(true);
+        },
         clearFeedback: () => {
             feedback.textContent = '';
         },

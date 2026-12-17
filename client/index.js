@@ -61,14 +61,20 @@ function start() {
     function action(action, id, options = {}) {
         return perform(async () => {
             accept(await request('action', { action, id, ...options }));
-            await syncCurrent(snapshot.jobs);
+            if (action !== 'pause' && action !== 'resume') await syncCurrent(snapshot.jobs);
         });
     }
 
     function submit() {
         if (busy) return;
         if (view().mine) {
-            panel.warn(new Error('This chat already has a queued message. Your draft is still here.'));
+            if (snapshot.paused) {
+                panel.showPending();
+                return;
+            }
+            panel.warn(
+                new Error('One pending job per chat. Open another chat to queue more. Your draft is still here.')
+            );
             return;
         }
         if (offline) {

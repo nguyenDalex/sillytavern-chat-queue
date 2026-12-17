@@ -1,4 +1,5 @@
 import { button, el, icon } from './dom.js';
+import { bindTooltips } from './tooltips.js';
 import { bindReordering } from './drag.js';
 import { context } from './integration.js';
 import { label, pending, preview, status } from './state.js';
@@ -7,17 +8,17 @@ function createRow(job, waiting, handlers) {
     const item = el('div', 'cq-row cq-' + job.state);
     item.dataset.id = job.id;
     item.classList.toggle('cq-unread', Boolean(job.unread));
-    const open = button('cq-open', 'Open ' + job.label + ' · ' + job.chat + (job.unread ? ' · Unread reply' : ''));
+    const saved = job.state === 'completed';
+    const state = job.unread ? 'Unread reply' : job.editing ? 'Editing' : label[job.state];
+    const open = button('cq-open', 'Open ' + job.label + ' · ' + job.chat + ' · ' + state);
     open.title = [job.chat, preview(job), job.model].join('\n');
     const photo = el('img', 'cq-photo');
     photo.alt = '';
     photo.src = context().getThumbnailUrl('avatar', job.avatar);
     const body = el('span', 'cq-body');
     const title = el('span', 'cq-title');
-    title.append(
-        el('b', '', job.label),
-        el('span', 'cq-state', job.unread ? 'Unread' : job.editing ? 'Editing' : label[job.state])
-    );
+    title.append(el('b', '', job.label));
+    if (!saved) title.append(el('span', 'cq-state', state));
     const name = job.chat.startsWith(job.label + ' - ') ? job.chat.slice(job.label.length + 3) : job.chat;
     body.append(title, el('span', 'cq-chat', name), el('span', 'cq-preview', preview(job)));
     open.append(photo, body);
@@ -25,12 +26,14 @@ function createRow(job, waiting, handlers) {
     const controls = el('div', 'cq-controls');
     const meta = el('span', 'cq-meta', status(job));
     meta.title = job.model;
-    controls.append(meta);
+    if (saved) title.append(meta);
+    else controls.append(meta);
     function control(actionName, tip, glyph, handler) {
         const b = button('cq-icon', tip, glyph);
         b.dataset.key = actionName;
         b.onclick = handler ?? (() => handlers.action(actionName, job.id));
         controls.append(b);
+        return b;
     }
     if (job.state === 'waiting') {
         if (waiting > 1) {
@@ -57,7 +60,16 @@ function createRow(job, waiting, handlers) {
     }
     if (job.state === 'running')
         control('cancel', job.generated ? 'Stop and save finished swipes' : 'Stop generation', 'stop');
-    if (job.unread) control('read', 'Mark as read', 'check', () => handlers.read(job));
+    if (saved) {
+        const indicator = job.unread
+            ? control('read', 'Mark as read', null, () => handlers.read(job))
+            : button('cq-icon', state, 'check');
+        indicator.removeAttribute('title');
+        indicator.classList.add('cq-result');
+        indicator.dataset.tip = job.unread ? 'Unread reply · Mark as read' : state;
+        if (job.unread) indicator.append(el('span', 'cq-ring'));
+        else controls.append(indicator);
+    }
     if (job.error || job.state === 'cancelled')
         control('detail', 'View message and result', 'file-lines', () => handlers.review(job));
     if (job.error) control('retry', job.hasReply ? 'Retry save' : 'Retry generation', 'rotate-right');
@@ -88,22 +100,18 @@ function emptyState(offline) {
     return empty;
 }
 
-function appendHistoryHeading(fragment, history, onClear) {
+function appendHistoryHeading(fragment, onClear) {
     const bar = el('div', 'cq-section', 'Queue history');
     const clear = button('cq-link', 'Clear history', null, 'Clear history');
-    clear.title = 'Remove saved and cancelled entries from this list. Your chats stay intact.';
-    clear.setAttribute('aria-describedby', 'cq-clear-hint');
     clear.onclick = onClear;
-    bar.append(clear);
-    const note = el(
-        'div',
-        'cq-help',
-        history.some((j) => j.state === 'cancelled')
-            ? 'Clearing removes these entries and cancelled drafts. Your chats and saved messages stay intact.'
-            : 'Clearing this list keeps all chats and saved messages.'
-    );
-    note.id = 'cq-clear-hint';
-    fragment.append(bar, note);
+    const info = button('cq-icon', 'What does Clear history remove?', 'circle-info');
+    info.removeAttribute('title');
+    info.dataset.tip =
+        'Removes saved entries and cancelled drafts from this list. Keeps your chats, saved messages and pending jobs.';
+    const actions = el('div', 'cq-history-actions');
+    actions.append(clear, info);
+    bar.append(actions);
+    fragment.append(bar);
 }
 
 // Progress changes every poll. Keep controls, focus, and pointer capture alive
@@ -130,6 +138,7 @@ export function createJobList(panel, handlers) {
     const cancelDrag = bindReordering(panel, list, (id, target, order) =>
         handlers.action('move', id, { target, order })
     );
+    const hideTip = bindTooltips(panel);
     const progress = new Map();
     let previous;
     function appendRow(fragment, job, waiting) {
@@ -146,6 +155,7 @@ export function createJobList(panel, handlers) {
             }
             return;
         }
+        hideTip();
         cancelDrag();
         progress.clear();
         const scroll = list.scrollTop;
@@ -160,7 +170,7 @@ export function createJobList(panel, handlers) {
                 );
             for (const job of [...live, ...needs]) appendRow(fragment, job, waiting);
             if (history.length) {
-                appendHistoryHeading(fragment, history, () => handlers.action('clear'));
+                appendHistoryHeading(fragment, () => handlers.action('clear'));
                 for (const job of history) appendRow(fragment, job, waiting);
             }
         }
@@ -168,5 +178,5 @@ export function createJobList(panel, handlers) {
         list.scrollTop = scroll;
         previous = key;
     }
-    return { list, render, cancelDrag };
+    return { list, render, cancelDrag, hideTip };
 }
