@@ -1,3 +1,4 @@
+import { createQueueButton } from './swipe-options.js';
 import { button, el, icon } from './dom.js';
 import { bindQueueInput } from './input.js';
 import { active, canQueueWithEnter, composer, supportsQueue, swipeTarget } from './integration.js';
@@ -96,28 +97,8 @@ export function createPanel(handlers) {
     const slot = el('div', 'cq-slot');
     slot.append(badge);
     document.getElementById('top-settings-holder').append(slot);
-    const add = button('cq-add', 'Queue message', 'layer-group', 'Queue');
-    add.id = 'cq-add';
-    document.getElementById('rightSendForm').prepend(add);
-    const replies = el('select', 'cq-replies');
-    replies.id = 'cq-replies';
-    replies.setAttribute('aria-label', 'Replies for new message, including the first reply');
-    replies.title = 'Total reply choices for the next queued message';
-    for (let i = 1; i <= 10; i++) replies.add(new Option(i + (i === 1 ? ' reply' : ' replies'), String(i)));
-    try {
-        replies.value = localStorage.getItem('chat-queue.replies.v1') || '1';
-    } catch {
-        /* private browser */
-    }
-    if (!replies.value) replies.value = '1';
-    replies.onchange = () => {
-        try {
-            localStorage.setItem('chat-queue.replies.v1', replies.value);
-        } catch {
-            /* session only */
-        }
-    };
-    document.getElementById('rightSendForm').prepend(replies);
+    const queueButton = createQueueButton(handlers.submit, composer());
+    const { add } = queueButton;
     const strip = button('cq-strip', 'View queued message');
     document.getElementById('send_form').prepend(strip);
 
@@ -188,10 +169,7 @@ export function createPanel(handlers) {
         if (pause.textContent !== verb) pause.replaceChildren(icon(paused ? 'play' : 'pause'), verb);
         pause.title = paused ? 'Resume queue' : 'Pause after the current reply';
         pause.setAttribute('aria-label', verb + ' queue');
-        add.hidden = !view.hasChat;
-        replies.hidden = !view.hasChat;
-        replies.disabled = busy || !!mine || offline;
-        add.disabled = busy || !!mine || offline;
+        queueButton.render(view.hasChat, busy || !!mine || offline);
         strip.hidden = !mine;
         if (mine)
             strip.textContent =
@@ -202,7 +180,6 @@ export function createPanel(handlers) {
         renderList(view);
     }
 
-    add.onclick = handlers.submit;
     badge.onclick = strip.onclick = () => toggle(panel.hidden);
     close.onclick = () => {
         toggle(false);
@@ -239,7 +216,7 @@ export function createPanel(handlers) {
 
     return {
         render,
-        replyCount: () => Number(replies.value),
+        replyCount: queueButton.replyCount,
         warn,
         updateShortcut,
         isOpen: () => !panel.hidden,
@@ -248,6 +225,7 @@ export function createPanel(handlers) {
         },
         close: () => toggle(false),
         reset: () => {
+            queueButton.close();
             toggle(false);
             panel.scrollTop = 0;
             list.scrollTop = 0;

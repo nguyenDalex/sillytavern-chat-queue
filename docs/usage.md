@@ -14,7 +14,7 @@
 
 ### Adding swipes
 
-For a new message, choose **1–10 replies** beside the composer before pressing Enter or Queue. This is the total number of choices, including the first response. For example, **4 replies** generates the first response and three alternatives in one queue item. The first response stays selected. The picker remembers your last choice on this browser. Set it to **1 reply** for an ordinary turn.
+For a new message, open the arrow on **Queue** and choose **0–9 extra swipes**. Choosing a number returns you to the composer. Press **Enter** or **Queue** when ready. **Queue +3** generates the first response and three alternatives in one queue item. The first response stays selected. The arrow remembers your choice on this browser. Choose **0** for the first response only.
 
 All choices answer the same message using the context captured when you queued it. They are generated one at a time and saved together as one user turn and one assistant turn with native swipes. You can close the browser as soon as the batch is accepted. The server and model must stay running.
 

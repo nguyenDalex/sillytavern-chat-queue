@@ -7,7 +7,7 @@ Queue a message in one character chat, switch to another and queue the next. Onc
 ## What you can do
 
 - Press **Enter** or choose **Queue**. Each job remembers the selected model and local connection.
-- Choose **1–10 replies** for a new message. Selecting **4 replies** saves the first answer and three native swipes in one assistant message. Queue a separate batch in each chat.
+- Open the arrow beside **Queue** to select **0–9 extra swipes** for a new message. **Queue +3** saves the first response and three alternatives in one turn.
 - Open the numbered circle to track progress, jump to a chat or see unread replies.
 - Choose **Add swipes** to generate 1–10 alternatives for the latest saved reply. Use SillyTavern’s arrows to browse them.
 - See [estimated time remaining](docs/usage.md#time-estimates) for each item and the whole queue.

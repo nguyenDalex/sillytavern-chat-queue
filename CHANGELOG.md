@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+
+- Use the arrow on Queue to select extra swipes. The button shows the number of alternatives and keeps your previous total.
+
 ## 1.4.1
 
 - Renamed the extension and server plugin to SillyTavern Chat Queue. Existing installations keep their folders, settings and queue history.
