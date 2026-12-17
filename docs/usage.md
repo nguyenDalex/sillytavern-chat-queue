@@ -55,7 +55,9 @@ The header estimates the time remaining for the queue. Each row estimates when t
 
 A **blue dot** on the circle means you have unread replies. The number inside the circle always counts pending work. Open the menu to see how many replies are unread. Opening the menu leaves them unread.
 
-A **hollow blue circle** marks an unread reply. Select it to mark the reply as read without opening the chat. Opening the saved reply in the active, visible chat also marks it read. A **green checkmark** means the reply is saved and read. Read status is stored per SillyTavern account and shared across devices. Existing history from earlier versions starts as read.
+A **blue dot** on an avatar marks an unread reply. A **green checkmark** means the reply is saved and read. Hover over a badge or tap it for its meaning. Opening a saved reply in the active chat marks it read.
+
+**Mark all read** appears beside **Clear history** when you have unread replies. It marks the current unread entries as read across your devices. Later replies stay unread. Use **×** to dismiss a single history entry. Both actions keep the saved conversation intact.
 
 **Queue complete** means no messages are waiting, generating, saving or awaiting review. **Clear history** removes saved entries, unread markers and cancelled drafts from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items.
 

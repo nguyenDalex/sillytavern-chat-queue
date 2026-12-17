@@ -194,6 +194,27 @@ test('unread is durable, owner scoped and set only for newly saved replies', asy
     await next.close();
 });
 
+test('mark all read leaves later replies, pending work and other accounts alone', async (t) => {
+    const { q } = fixture(t, { generate: () => result });
+    q.add(job('first'));
+    q.add(job('second'));
+    await q.work;
+    const ids = q.list('alice').jobs.filter((item) => item.unread).map((item) => item.id);
+    q.connect('alice', {});
+    q.connect('bob', {});
+    q.add(job('later'));
+    q.add({ ...job('private'), owner: 'bob' });
+    await q.work;
+    q.action('alice', null, 'pause');
+    q.add(job('waiting'));
+    const waiting = q.get('alice', 'waiting');
+    q.markRead('alice', ids);
+    assert.equal(q.list('alice').jobs.length, 4);
+    assert.deepEqual(q.get('alice', 'waiting'), waiting);
+    assert.equal(q.get('bob', 'private').unread, true);
+    assert.deepEqual(q.list('alice').jobs.filter((item) => item.unread).map((item) => item.id), ['later']);
+});
+
 test('a single drag persists across restart and rejects stale or foreign orders', async (t) => {
     const { q, open } = fixture(t, { generate: () => result });
     q.action('alice', null, 'pause');

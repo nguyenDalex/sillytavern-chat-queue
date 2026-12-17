@@ -28,7 +28,7 @@ function start() {
                 panel.close();
                 await acknowledge(revision, true);
             }),
-        read: (job) => perform(async () => accept(await request('read', { ids: [job.id] }))),
+        readAll: (ids) => perform(async () => accept(await request('read', { ids }))),
         edit: (job) => perform(() => editMessage(job, { perform, accept })),
         review: (job) => perform(() => review(job)),
     });

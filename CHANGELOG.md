@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.2
+
+- Show unread dots and saved checkmarks on avatars. Open a chat to mark its reply read or choose **Mark all read** in History.
+- Highlight Dismiss in red on hover, keyboard focus and touch.
+
 ## 1.6.1
 
 - Show saved and unread results as compact icons alongside the dismiss button. Move the Clear history explanation into a tooltip that works with touch and keyboard input.

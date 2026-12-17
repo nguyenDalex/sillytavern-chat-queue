@@ -60,25 +60,26 @@ function createRow(job, waiting, handlers) {
     }
     if (job.state === 'running')
         control('cancel', job.generated ? 'Stop and save finished swipes' : 'Stop generation', 'stop');
-    if (saved) {
-        const indicator = job.unread
-            ? control('read', 'Mark as read', null, () => handlers.read(job))
-            : button('cq-icon', state, 'check');
-        indicator.removeAttribute('title');
-        indicator.classList.add('cq-result');
-        indicator.dataset.tip = job.unread ? 'Unread reply · Mark as read' : state;
-        if (job.unread) indicator.append(el('span', 'cq-ring'));
-        else controls.append(indicator);
-    }
     if (job.error || job.state === 'cancelled')
         control('detail', 'View message and result', 'file-lines', () => handlers.review(job));
     if (job.error) control('retry', job.hasReply ? 'Retry save' : 'Retry generation', 'rotate-right');
-    if (!pending(job))
-        control('dismiss', 'Dismiss item', 'xmark', () => {
+    if (!pending(job)) {
+        const dismiss = control('dismiss', 'Dismiss from queue', 'xmark', () => {
             if (!job.error || confirm('Dismiss this item and discard any unsaved text?'))
                 handlers.action('dismiss', job.id);
         });
+        dismiss.removeAttribute('title');
+        dismiss.dataset.tip = 'Dismiss from queue';
+    }
     item.append(open);
+    if (saved) {
+        // A sibling of the chat button so hovering the badge never highlights the row.
+        const badge = el('span', 'cq-result');
+        badge.dataset.tip = state;
+        badge.setAttribute('aria-hidden', 'true');
+        if (!job.unread) badge.append(icon('check'));
+        item.append(badge);
+    }
     if (job.error) item.append(el('div', 'cq-problem', job.error));
     item.append(controls);
     return { item, meta };
@@ -100,15 +101,21 @@ function emptyState(offline) {
     return empty;
 }
 
-function appendHistoryHeading(fragment, onClear) {
-    const bar = el('div', 'cq-section', 'Queue history');
+function appendHistoryHeading(fragment, history, handlers) {
+    const bar = el('div', 'cq-section', 'History');
+    const actions = el('div', 'cq-history-actions');
+    const ids = history.filter((job) => job.state === 'completed' && job.unread).map((job) => job.id);
+    if (ids.length) {
+        const read = button('cq-link cq-read-all', 'Mark all read', null, 'Mark all read');
+        read.onclick = () => handlers.readAll(ids);
+        actions.append(read);
+    }
     const clear = button('cq-link', 'Clear history', null, 'Clear history');
-    clear.onclick = onClear;
+    clear.onclick = () => handlers.action('clear');
     const info = button('cq-icon', 'What does Clear history remove?', 'circle-info');
     info.removeAttribute('title');
     info.dataset.tip =
         'Removes saved entries and cancelled drafts from this list. Keeps your chats, saved messages and pending jobs.';
-    const actions = el('div', 'cq-history-actions');
     actions.append(clear, info);
     bar.append(actions);
     fragment.append(bar);
@@ -170,7 +177,7 @@ export function createJobList(panel, handlers) {
                 );
             for (const job of [...live, ...needs]) appendRow(fragment, job, waiting);
             if (history.length) {
-                appendHistoryHeading(fragment, () => handlers.action('clear'));
+                appendHistoryHeading(fragment, history, handlers);
                 for (const job of history) appendRow(fragment, job, waiting);
             }
         }

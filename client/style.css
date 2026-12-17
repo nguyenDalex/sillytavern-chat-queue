@@ -226,15 +226,25 @@ dialog.cq-review,
     text-align: left;
     text-shadow: none;
 }
+.cq-list .cq-section {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-right: 0;
+}
 .cq-history-actions {
+    margin-left: auto;
     display: flex;
     align-items: center;
 }
 .cq-completed {
+    --cq-photo-size: 38px;
+    --cq-inset: 9px;
+    position: relative;
     display: flex;
     align-items: center;
 }
 .cq-panel .cq-completed .cq-open {
+    padding: 7px var(--cq-inset);
     flex: 1;
     min-width: 0;
 }
@@ -246,20 +256,39 @@ dialog.cq-review,
     flex: none;
     font-size: 11px;
 }
-.cq-panel .cq-completed .cq-result {
+.cq-panel .cq-history-actions .cq-read-all {
     color: var(--cq-accent);
-    font-size: 15px;
 }
-.cq-panel .cq-completed .cq-icon:not(:hover) {
-    background: transparent;
-}
-.cq-ring {
-    display: block;
+.cq-result {
+    position: absolute;
+    inset-inline-start: calc(var(--cq-inset) + var(--cq-photo-size) - 14px);
+    top: calc(50% + var(--cq-photo-size) / 2 - 14px);
+    display: grid;
+    place-items: center;
+    cursor: default;
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
-    border: 2px solid #91d1ff;
+    border: 2px solid var(--cq-panel);
+    background: var(--cq-accent);
+    color: #102b26;
+    font-size: 9px;
+}
+.cq-unread .cq-result {
+    background: #7fcaff;
     width: 13px;
     height: 13px;
-    box-sizing: border-box;
+    margin: 2px;
+}
+#cq-menu .cq-icon[data-key='dismiss'] {
+    color: var(--cq-muted);
+    background: transparent;
+}
+#cq-menu .cq-icon[data-key='dismiss']:is(:hover, :focus-visible, :active) {
+    background: #ff666626;
+    color: #ff8585;
+    outline-color: currentColor;
 }
 .cq-help {
     color: var(--cq-muted);
@@ -361,8 +390,9 @@ dialog.cq-review,
     text-align: left;
 }
 .cq-photo {
-    width: 38px;
-    height: 38px;
+    flex: none;
+    width: var(--cq-photo-size, 38px);
+    height: var(--cq-photo-size, 38px);
     object-fit: cover;
     border-radius: 50%;
     background: var(--cq-hover);
@@ -619,6 +649,9 @@ dialog.cq-editor {
         min-height: 44px;
         min-width: 44px;
         touch-action: manipulation;
+    }
+    .cq-completed {
+        --cq-inset: 7px;
     }
     .cq-controls {
         padding-left: 12px;
