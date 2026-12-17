@@ -56,20 +56,50 @@ async function initials(browser) {
     return avatars.map((data) => Buffer.from(data, 'base64'));
 }
 
-export async function fixture(t, browser, { integrity = true } = {}) {
+// Exercise SillyTavern's real Git installer against a disposable snapshot.
+// Never fetch or execute code from the public repository in this test.
+export const extensionUrl = 'https://github.com/nguyenDalex/sillytavern-chat-queue';
+function managerEnvironment(root) {
+    const source = path.resolve(import.meta.dirname, '../..');
+    const remote = path.join(root, 'fixture-repo');
+    fs.mkdirSync(remote);
+    for (const name of ['manifest.json', 'client', 'server', 'install.mjs', 'configure.mjs', 'package.json'])
+        fs.cpSync(path.join(source, name), path.join(remote, name), { recursive: true });
+    const env = {
+        ...process.env,
+        GIT_ALLOW_PROTOCOL: 'file',
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+    };
+    const git = (...args) => execFileSync('git', args, { cwd: remote, env });
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@localhost', 'commit', '-qm', 'Install fixture');
+    return {
+        ...env,
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'url.' + pathToFileURL(remote).href + '.insteadOf',
+        GIT_CONFIG_VALUE_0: extensionUrl,
+    };
+}
+
+export async function fixture(t, browser, { integrity = true, manager = false } = {}) {
     if (!process.env.ST_DIR)
         throw Error('Set ST_DIR to a clean SillyTavern 1.19.1 checkout with dependencies installed.');
     const src = path.resolve(process.env.ST_DIR);
     const root = fs.mkdtempSync(path.join(tmpdir(), 'cq-browser-'));
     let child;
     const gate = Promise.withResolvers();
-    t.after(async () => {
-        gate.resolve();
+    async function stop() {
         if (child && child.exitCode === null && !child.signalCode) {
             const exit = once(child, 'exit');
             child.kill();
             await exit;
         }
+    }
+    t.after(async () => {
+        gate.resolve();
+        await stop();
         fs.rmSync(root, { recursive: true, force: true });
     });
     // No live configuration, profiles, third-party extensions or plugins.
@@ -80,11 +110,12 @@ export async function fixture(t, browser, { integrity = true } = {}) {
         });
     }
     fs.symlinkSync(path.join(src, 'node_modules'), path.join(root, 'node_modules'), 'junction');
-    execFileSync(process.execPath, [path.resolve(import.meta.dirname, '../../install.mjs'), root]);
+    const env = manager ? managerEnvironment(root) : process.env;
+    if (!manager) execFileSync(process.execPath, [path.resolve(import.meta.dirname, '../../install.mjs'), root]);
     const config = fs
         .readFileSync(path.join(root, 'default/config.yaml'), 'utf8')
         .replace('checkIntegrity: true', 'checkIntegrity: ' + integrity)
-        .replace('enableServerPlugins: false', 'enableServerPlugins: true')
+        .replace('enableServerPlugins: false', 'enableServerPlugins: ' + !manager)
         .replace('enableServerPluginsAutoUpdate: true', 'enableServerPluginsAutoUpdate: false');
     fs.writeFileSync(path.join(root, 'config.yaml'), config);
     const calls = [];
@@ -170,26 +201,32 @@ export async function fixture(t, browser, { integrity = true } = {}) {
     const port = await listen(probe);
     probe.close();
     const url = 'http://127.0.0.1:' + port;
-    child = spawn(
-        process.execPath,
-        ['server.js', '--port', String(port), '--browserLaunchEnabled=false', '--listen=false'],
-        { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }
-    );
-    let log = '';
-    for (const stream of [child.stdout, child.stderr])
-        stream.on('data', (chunk) => {
-            log += chunk;
-        });
-    await until(async () => {
-        if (child.exitCode !== null) throw Error('Test server exited. ' + log.slice(-600));
-        return (
-            log.includes(integrity ? '[chat-queue] Ready' : '[chat-queue] Disabled') &&
-            (await fetch(url)
-                .then((r) => r.ok)
-                .catch(() => false))
+    async function start(expectPlugin) {
+        child = spawn(
+            process.execPath,
+            ['server.js', '--port', String(port), '--browserLaunchEnabled=false', '--listen=false'],
+            { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] }
         );
-    }, 'SillyTavern startup');
+        let log = '';
+        for (const stream of [child.stdout, child.stderr])
+            stream.on('data', (chunk) => {
+                log += chunk;
+            });
+        await until(async () => {
+            if (child.exitCode !== null) throw Error('Test server exited. ' + log.slice(-600));
+            return (
+                (!expectPlugin || log.includes(integrity ? '[chat-queue] Ready' : '[chat-queue] Disabled')) &&
+                (await fetch(url)
+                    .then((r) => r.ok)
+                    .catch(() => false))
+            );
+        }, 'SillyTavern startup');
+    }
+    await start(!manager);
     return {
+        root,
+        stop,
+        start,
         url,
         calls,
         release: gate.resolve,

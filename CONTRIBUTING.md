@@ -12,7 +12,7 @@ Use Node.js 22 (22.13 or newer), 24 or 26. Clone or extract the project outside 
 
 ## Maintaining the extension
 
-The browser and server load their modules directly. Keep source files in the top level of each component so the installer picks them up.
+The browser and server load their modules directly. Keep source files in the top level of each component so the installer picks them up. The manager reads the root manifest and loads `client/index.js`. The ZIP installer copies `client/manifest.json` and loads `index.js` beside it. Keep both manifests in sync. Use root-relative paths for SillyTavern modules and relative paths for this extension’s own modules.
 
 | Area | Where to make changes |
 | --- | --- |
@@ -20,6 +20,7 @@ The browser and server load their modules directly. Keep source files in the top
 | SillyTavern integration | `client/integration.js` captures settings, opens chats and reloads saved replies. `client/prompt.js` isolates the temporary user turn during a dry run. |
 | Queue display | `client/state.js` derives counts, positions, progress and read eligibility. `panel.js`, `list.js` and `dialogs.js` render controls. `dom.js` holds shared elements. |
 | Input | `client/input.js` handles Enter, mobile input and composition. `client/drag.js` manages pointer gestures. |
+| Setup | `client/setup.js` shows the guide. `client/setup-plan.js` chooses safe command text and checks readiness. `install.mjs` copies components and `configure.mjs` handles the opt-in configuration change. |
 | Server and storage | `server/index.mjs` authenticates requests. `server/queue.mjs` owns scheduling, editor holds, retries and recovery. `server/store.mjs` owns SQL and the fields returned in queue lists. |
 | Model and chat files | `server/model.mjs` validates requests and parses replies. `server/chat.mjs` checks revisions, coordinates native saves and verifies the written pair. |
 
@@ -41,4 +42,6 @@ test/browser/node_modules/.bin/playwright install chromium --only-shell
 ST_DIR="/path/to/clean/SillyTavern" npm run test:browser
 ```
 
-The tests install the queue in a temporary copy with fictional characters, a local mock model and a fresh profile. They exercise desktop Enter, touch controls, a simulated mobile keyboard event, diagnostics and recovery guidance. The first test blocks the model until Chromium exits, verifies all three chat files, then launches a new browser to check the native swipe controls. The second checks that disabling integrity blocks queue access while keeping diagnostics available. The third queues a swipe batch and two other chats while paused, verifies that clearing history preserves pending work and saved messages, then resumes the queue. Set `CAPTURE_DIR` to a scratch directory to capture the interface. Playwright is only a test dependency.
+The tests install the queue in a temporary copy with fictional characters, a local mock model and a fresh profile. They cover desktop Enter, touch controls, a simulated mobile keyboard event, diagnostics and recovery. They verify saved chats after Chromium exits, native swipes, pause and history.
+
+The manager tests require Git and redirect the test server’s clone to a disposable local repository. They cover both installation scopes, configuration safeguards, clipboard fallback, a server restart and a real queued turn. Set `CAPTURE_DIR` to a scratch directory to capture the interface. Playwright is only a test dependency.

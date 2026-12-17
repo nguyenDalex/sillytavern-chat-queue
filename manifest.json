@@ -1,0 +1,16 @@
+{
+    "display_name": "SillyTavern Chat Queue",
+    "loading_order": 20,
+    "requires": [],
+    "optional": [],
+    "js": "client/index.js",
+    "css": "client/style.css",
+    "author": "nguyenDalex",
+    "version": "1.7.0",
+    "minimum_client_version": "1.19.0",
+    "auto_update": false,
+    "homePage": "https://github.com/nguyenDalex/sillytavern-chat-queue",
+    "hooks": {
+        "install": "onInstall"
+    }
+}

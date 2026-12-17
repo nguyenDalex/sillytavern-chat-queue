@@ -1,7 +1,8 @@
-import * as ST from '../../../../script.js';
-import { hasPendingFileAttachment } from '../../../chats.js';
-import { getRegexedString, regex_placement } from '../../regex/engine.js';
-import { createGenerationParameters, getChatCompletionModel } from '../../../openai.js';
+// Manager installs load this module one directory deeper than ZIP installs.
+import * as ST from '/script.js';
+import { hasPendingFileAttachment } from '/scripts/chats.js';
+import { getRegexedString, regex_placement } from '/scripts/extensions/regex/engine.js';
+import { createGenerationParameters, getChatCompletionModel } from '/scripts/openai.js';
 import { requestId } from './input.js';
 import { sameChat } from './state.js';
 import { capturePrompt } from './prompt.js';

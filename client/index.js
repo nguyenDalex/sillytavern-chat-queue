@@ -1,14 +1,20 @@
 import { editMessage, review } from './dialogs.js';
 import { active, composer, context, enqueue, openChat, request, syncCurrent } from './integration.js';
 import { createPanel } from './panel.js';
+import { showSetup } from './setup.js';
 import { describeQueue, loadedReplyIds, pending } from './state.js';
 
 const POLL_MS = { active: 1200, idle: 6500, hidden: 20000 };
 
+// SillyTavern calls this hook once, after a successful manager installation.
+export function onInstall() {
+    showSetup();
+}
+
 function start() {
     if (document.getElementById('cq-badge')) return;
     let snapshot = { jobs: [], paused: false };
-    let offline = false;
+    let offline = true;
     let busy = false;
     let checking = false;
     let revision = 0;

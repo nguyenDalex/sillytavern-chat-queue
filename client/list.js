@@ -2,6 +2,7 @@ import { button, el, icon } from './dom.js';
 import { bindTooltips } from './tooltips.js';
 import { bindReordering } from './drag.js';
 import { context } from './integration.js';
+import { showSetup } from './setup.js';
 import { label, pending, preview, status } from './state.js';
 
 function createRow(job, waiting, handlers) {
@@ -93,10 +94,15 @@ function emptyState(offline) {
             'span',
             '',
             offline
-                ? 'Open the gear to check your installation.'
+                ? 'Check the server plugin or finish setting up Chat Queue.'
                 : 'Type a message in a character chat and select Queue.'
         )
     );
+    if (offline) {
+        const setup = button('cq-control', 'Set up server plugin', null, 'Set up server plugin');
+        setup.onclick = showSetup;
+        empty.append(setup);
+    }
     return empty;
 }
 

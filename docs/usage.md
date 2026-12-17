@@ -16,6 +16,14 @@
 
 You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
 
+## Finishing setup
+
+After you install from the [Git URL](../README.md#install), the setup window checks whether the matching server plugin is already running. On a standard installation, the server owner can copy the command for their own profile or the global installation. For Docker and custom paths, follow [manual setup](../README.md#manual-setup).
+
+If the browser blocks clipboard access, select the command and copy it manually. Run it from the SillyTavern folder on the server. After restarting SillyTavern, choose **Verify setup**. Verification checks the worker without generating a reply. If the guide is closed, select the **!** circle and choose **Set up server plugin**. A version mismatch also shows this button in diagnostics.
+
+Until the first successful connection, the queue controls stay out of the composer and Enter keeps its normal behavior. If the connection drops later in the same tab, pressing Enter keeps your draft in the composer. Use **Send** for a foreground generation.
+
 ## Queue diagnostics
 
 Select the numbered circle and then the **gear** beside the close button. Checks run when you open the dialog. Select **Run checks** to refresh them. The gear remains available when the server plugin is offline.

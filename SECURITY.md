@@ -8,6 +8,7 @@ Remove prompts, chat content, account names, cookies, API keys, tokens, network 
 
 ## Operational boundaries
 
+- Only run the setup command from your own trusted checkout on the server. The extension manager installs browser files. The local `server --configure` command can enable all server plugins. Review any other plugins first. Protect the configuration backup in `backups/` because it can contain secrets.
 - Review this [server plugin](server/) before enabling it. It runs with SillyTavern’s filesystem permissions and wraps the chat save endpoint in memory. Use one SillyTavern process per data directory and keep native integrity checks enabled.
 - Use a trusted local deployment. Protect the server, API and model endpoint from untrusted access. The worker uses the signed-in account’s session headers in memory to call SillyTavern over local HTTP.
 - Jobs use the local custom model URL saved in SillyTavern at submission. Avoid putting secrets into prompts or request settings. The queue database stores prompts and unsaved replies in plaintext. Protect the host data volume and its backups.

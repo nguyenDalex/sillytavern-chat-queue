@@ -1,17 +1,18 @@
 import { button, el, icon } from './dom.js';
 import { context, request, supportsQueue } from './integration.js';
-import { checks, reportText } from './report.js';
+import { checks, clientVersion, reportText } from './report.js';
+import { showSetup } from './setup.js';
 
 async function inspect() {
     const c = context();
     const { custom_url, custom_model } = c.chatCompletionSettings;
     const body = supportsQueue(c) ? { custom: true, url: custom_url, model: custom_model } : {};
     const health = await request('health', body).catch(() => null);
-    if (health) return checks(health);
+    if (health) return { rows: checks(health), matches: health.pluginVersion === clientVersion };
     const info = await fetch('/version', { signal: AbortSignal.timeout(4000) })
         .then((r) => r.json())
         .catch(() => null);
-    return checks(null, info?.pkgVersion);
+    return { rows: checks(null, info?.pkgVersion), matches: false };
 }
 
 export function showDiagnostics() {
@@ -24,6 +25,11 @@ export function showDiagnostics() {
     const status = el('div', 'cq-diag-note');
     status.setAttribute('role', 'status');
     const list = el('div', 'cq-diag-list');
+    const setup = button('cq-control', 'Set up server plugin', null, 'Set up server plugin');
+    setup.onclick = () => {
+        dialog.close();
+        showSetup();
+    };
     const actions = el('div', 'cq-diag-actions');
     const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
     const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
@@ -43,12 +49,13 @@ export function showDiagnostics() {
         }
     };
     async function refresh() {
-        run.disabled = copy.disabled = manual.hidden = true;
+        run.disabled = copy.disabled = manual.hidden = setup.hidden = true;
         status.textContent = 'Checking installation and model list…';
         list.replaceChildren();
-        const rows = await inspect();
+        const { rows, matches } = await inspect();
         if (!dialog.open) return;
         report = reportText(rows);
+        setup.hidden = matches;
         for (const { label, value, hint } of rows) {
             const row = el('div', 'cq-diag-line');
             const name = el('span', '');
@@ -68,6 +75,7 @@ export function showDiagnostics() {
         header,
         status,
         list,
+        setup,
         el('div', 'cq-diag-note', 'Copies only versions and check results. No chats, names, addresses or keys.'),
         actions,
         manual

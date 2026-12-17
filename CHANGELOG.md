@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- Install the browser extension from the repository URL in SillyTavern’s extension manager. The setup guide opens after installation and can be reopened from the offline queue.
+- Copy one command for a standard Linux installation. It installs the server plugin and backs up the configuration before enabling server plugins. Restart SillyTavern and choose **Verify setup**.
+- Keep native Enter behavior until the queue connects for the first time. Keep ZIP installs and manual Docker setup available.
+
 ## 1.6.3
 
 - Show a blue dot only for unread replies. The info icon beside **Clear history** explains where replies are saved and what clearing removes.

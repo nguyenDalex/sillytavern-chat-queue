@@ -35,24 +35,56 @@ If a chat changes during generation, check [Needs review](docs/usage.md#recovery
 | Model | A saved **Custom Chat Completion** connection to a local OpenAI-compatible HTTP endpoint on `127.0.0.1`, `localhost` or `host.docker.internal`. |
 | Chats | Saved one-to-one text chats. One pending request per chat, up to 20 active per account. |
 
-SillyTavern must accept local HTTP requests on `127.0.0.1`. It checks the SillyTavern version and wraps the native chat save handler in memory. Use the native Send button for groups, files, slash commands and tools. See [connection and generation limits](docs/usage.md#compatibility) before installing.
+SillyTavern must accept local HTTP requests on `127.0.0.1`. The plugin checks the SillyTavern version and wraps the native chat save handler in memory. Use the native Send button for groups, files, slash commands and tools. See [connection and generation limits](docs/usage.md#compatibility) before installing.
 
 ## Install
 
-**Docker is optional.** The installer sets up both the browser extension and the server plugin. SillyTavern’s Extensions menu alone cannot install the server plugin that processes the queue after you close the browser.
+Use **Extensions → Install extension** in SillyTavern 1.19.x. Paste this Git URL and leave the branch field empty.
 
-Finish any queued work, back up your chats and disable other background generation extensions. Review the [plugin](server/index.mjs) before enabling [server plugins](https://docs.sillytavern.app/for-contributors/server-plugins/), which run with SillyTavern’s file access.
+```text
+https://github.com/nguyenDalex/sillytavern-chat-queue
+```
 
-1. In SillyTavern’s `config.yaml`, set `enableServerPlugins: true` and keep `backups.chat.checkIntegrity` enabled.
-2. Extract the repository ZIP outside SillyTavern. Open a terminal in the folder containing `install.mjs`. Replace the example path with your SillyTavern folder, the one containing `server.js`.
+Choose **Install just for me** or **Install for all users**. The manager installs the browser controls and opens **Set up Chat Queue**. If the guide closes, open the **!** circle and choose **Set up server plugin**. You can keep using normal Send and Enter until the queue first connects.
+
+**Already using the ZIP?** Follow [Update or remove](#update-or-remove) to avoid loading the browser extension twice. The older 1.6.3 beta ZIP uses [manual setup](#manual-setup).
+
+### Linux and other standard installations
+
+1. Back up your chats, finish any queued work and disable other background generation extensions. Review the [installer](install.mjs), [configuration change](configure.mjs) and [plugin](server/). [Server plugins](https://docs.sillytavern.app/for-contributors/server-plugins/) run with SillyTavern’s file access.
+2. Choose **Copy command** in the guide. On the machine running SillyTavern, open a terminal in the folder containing `server.js` and `config.yaml`. Run the copied command as the account that runs SillyTavern. For **Install just for me** with the default profile, the command is
 
    ```sh
-   node install.mjs "/path/to/SillyTavern"
+   node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure
    ```
 
-3. Restart SillyTavern as usual and refresh the page. Select your local **Custom Chat Completion** model. Click the numbered circle, then the **gear** to [check the installation](docs/usage.md#queue-diagnostics).
+   For **Install for all users**, use
 
-On a standard installation, the installer copies both components into `public/scripts/extensions/third-party/ChatQueue` and `plugins/ChatQueue`. It leaves your configuration and chats alone. You can also copy the contents of `client/` and `server/` into those two directories manually. Maintain manual installations the same way.
+   ```sh
+   node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure
+   ```
+
+3. Restart SillyTavern as usual and choose **Verify setup**. If your session expired, refresh and sign back in. Select your saved local **Custom Chat Completion** connection and check the [queue gear](docs/usage.md#queue-diagnostics).
+
+![Setup guide showing the default profile command and Verify setup](docs/setup.png)
+
+The command installs only `plugins/ChatQueue`. If server plugins are off, it saves the original configuration under `backups/config-before-chat-queue-*.yaml` and changes only `enableServerPlugins`. It leaves your chats alone. Running it again updates the plugin. The browser cannot run this command or restart the server.
+
+**If setup stops**, read the terminal message. Keep `backups.chat.checkIntegrity` enabled. When other plugins are present and currently disabled, review everything in `plugins/` before enabling server plugins yourself. The setting affects **all** plugins. If you share a server, the owner should install from their own trusted copy. Never run an installer from someone else's profile.
+
+### Manual setup
+
+Use this for Docker, custom data or configuration paths, and ZIP installs. Docker is optional.
+
+1. Review the plugin, back up your chats and set `enableServerPlugins: true` in the active `config.yaml`. Keep `backups.chat.checkIntegrity` enabled.
+2. Open a terminal in the trusted checkout or extracted ZIP containing `install.mjs`. Replace the example path with the folder containing SillyTavern’s `server.js`. **If the manager already installed the browser extension**, install just the server component.
+
+   ```sh
+   node install.mjs "/path/to/SillyTavern" server
+   ```
+
+   For a **standalone ZIP install** without the extension manager, omit `server` to install both components. The installer copies the browser files to `public/scripts/extensions/third-party/ChatQueue` and the plugin to `plugins/ChatQueue`. Without `--configure`, it leaves your configuration alone. You can also copy the contents of `client/` and `server/` into those directories yourself.
+3. Restart SillyTavern, refresh and open the queue gear to run checks.
 
 <details>
 <summary>Using Docker Compose?</summary>
@@ -77,9 +109,13 @@ With the queue running, open a disposable saved character chat, type a short mes
 
 ## Update or remove
 
-To update, wait for the queue to finish, back up your data, get the new source and repeat steps 2 and 3. The installer recognizes its own previous installations by a marker file. For a browser-only update, append `client` to the install command and refresh the page.
+Wait for the queue to finish and back up your chats before updating.
 
-To remove the extension, finish or cancel pending work and save any review text. Disable the extension, move both `ChatQueue` directories outside SillyTavern’s extension and plugin folders, then restart SillyTavern. Disabling just the browser extension leaves the server worker running. The queue database remains in `data/_chat-queue/` and can contain private prompts and replies. See [storage and access](docs/usage.md#storage-and-access).
+- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command from [Install](#install) for your profile or scope, restart and refresh. The gear shows both versions.
+- **ZIP install** — Repeat [manual setup](#manual-setup) with the new source. The installer recognizes previous installations by a marker file. It stops at an unrecognized directory.
+- **Switching from ZIP to the manager** — Move the old browser folder `public/scripts/extensions/third-party/ChatQueue` outside the extensions directory, refresh and use the Git URL above. Keep the installed server folder and queue database. The server command updates the existing installer-managed plugin.
+
+To remove the extension, finish or cancel pending work and save any review text. Remove the browser extension in **Manage extensions** or move the ZIP-installed browser folder outside the extensions directory. Move `plugins/ChatQueue` outside the plugins directory and restart SillyTavern. Disabling just the browser extension leaves the server worker running. The queue database remains in `data/_chat-queue/` and can contain private prompts and replies. See [storage and access](docs/usage.md#storage-and-access).
 
 ## Support
 

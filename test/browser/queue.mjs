@@ -2,7 +2,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { examples, fixture, until } from './fixture.mjs';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { examples, fixture, until, extensionUrl } from './fixture.mjs';
 
 // Optional captures always come from this disposable profile.
 async function capture(target, name, options = {}) {
@@ -312,5 +314,170 @@ test(
         await until(() => examples.every((item) => site.rows(item).length === 4), 'staged jobs to finish');
         assert.equal(site.rows(examples[0])[3].swipes.length, 3);
         assert.equal(site.calls.length, 5);
+    }
+);
+
+async function managerInstall(browser, site, scope) {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    page.setDefaultTimeout(12000);
+    await page.goto(site.url);
+    await page.locator('#loader').waitFor({ state: 'hidden' });
+    await page.locator('#extensions-settings-button .drawer-toggle').click();
+    await page.locator('#third_party_extension_button').click();
+    await page.locator('dialog[open] .popup-input').fill(extensionUrl);
+    await page.getByText(scope, { exact: true }).click();
+    const response = page.waitForResponse((r) => r.url().endsWith('/api/extensions/install'));
+    await page.getByText('Yes, install it', { exact: true }).click();
+    const installed = await response;
+    assert.equal(installed.status(), 200, await installed.text());
+    const dialog = page.getByRole('dialog', { name: 'Set up Chat Queue' });
+    await dialog.locator('code').waitFor();
+    return { page, dialog };
+}
+
+test(
+    'extension manager installs the UI, guides a native server install and reconnects after restart',
+    { timeout: 100000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { manager: true });
+        const { page, dialog } = await managerInstall(browser, site, 'Install just for me');
+        const command =
+            'node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure';
+        assert.equal(await dialog.locator('code').textContent(), command);
+        await capture(dialog, 'setup');
+        await page.evaluate(() =>
+            Object.defineProperty(navigator, 'clipboard', {
+                value: { writeText: async (v) => (window.copied = v) },
+            })
+        );
+        await dialog.getByRole('button', { name: 'Copy command' }).click();
+        assert.equal(await page.evaluate(() => window.copied), command);
+        await dialog.getByRole('button', { name: 'Close setup' }).click();
+        assert.equal(await page.locator('#cq-add').isVisible(), false);
+        assert.equal(await page.locator('#cq-badge').count(), 1);
+        // A listener registered after Chat Queue must still receive native Enter
+        // while setup is pending. Suppress the test keystroke before normal Send.
+        assert.ok(
+            await page.locator('#send_textarea').evaluate((field) => {
+                field.value = 'Draft during setup';
+                let received = false;
+                field.addEventListener(
+                    'keydown',
+                    (e) => {
+                        received = !e.defaultPrevented;
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                    },
+                    { once: true, capture: true }
+                );
+                field.dispatchEvent(
+                    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+                );
+                field.value = '';
+                return received;
+            })
+        );
+        await page.locator('#cq-badge').click();
+        await page.getByText('Set up server plugin', { exact: true }).click();
+        await dialog.getByRole('button', { name: 'Verify setup' }).click();
+        await dialog.getByText(/Server plugin unreachable/).waitFor();
+        await dialog.locator('code').waitFor();
+        await page.setViewportSize({ width: 320, height: 650 });
+        assert.ok(
+            await dialog.evaluate(
+                (d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth
+            )
+        );
+        await page.evaluate(() => {
+            navigator.clipboard.writeText = undefined;
+        });
+        await dialog.getByRole('button', { name: 'Copy command' }).click();
+        await dialog.getByText('Copy the selected text.').waitFor();
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), command);
+
+        await site.stop();
+        const file = path.join(site.root, 'config.yaml');
+        const before = fs
+            .readFileSync(file, 'utf8')
+            .replace('enableServerPlugins: false', 'enableServerPlugins: false # preserve this comment')
+            .replaceAll('\n', '\r\n');
+        fs.writeFileSync(file, before);
+        const run = () =>
+            execFileSync(process.execPath, command.split(' ').slice(1), {
+                cwd: site.root,
+                encoding: 'utf8',
+                stdio: 'pipe',
+            });
+        assert.match(run(), /Enabled server plugins/);
+        assert.equal(
+            fs.readFileSync(file, 'utf8'),
+            before.replace('enableServerPlugins: false', 'enableServerPlugins: true')
+        );
+        const backups = path.join(site.root, 'backups');
+        const copies = () =>
+            fs.readdirSync(backups).filter((name) => name.startsWith('config-before-chat-queue-'));
+        assert.equal(copies().length, 1);
+        assert.equal(fs.readFileSync(path.join(backups, copies()[0]), 'utf8'), before);
+        assert.equal(fs.statSync(path.join(backups, copies()[0])).mode & 0o077, 0);
+        assert.doesNotMatch(run(), /Enabled server plugins/);
+        assert.equal(copies().length, 1);
+        assert.ok(!fs.existsSync(path.join(site.root, 'public/scripts/extensions/third-party/ChatQueue')));
+        await site.start(true);
+        await dialog.getByRole('button', { name: 'Verify setup' }).click();
+        await dialog.getByText(/Setup complete/).waitFor();
+        await dialog.getByRole('button', { name: 'Done' }).click();
+        await page.close();
+        const ready = await open(browser, site.url, true);
+        assert.equal(await ready.locator('dialog.cq-setup').count(), 0);
+        await select(ready, examples[0]);
+        assert.equal(site.calls.length, 0);
+        site.release();
+        await ready.locator('#send_textarea').fill(examples[0][3]);
+        await ready.locator('#send_textarea').press('Enter');
+        await until(() => site.rows(examples[0]).length === 4, 'manager-installed queue to save one pair');
+        assert.ok(site.rows(examples[0])[3].extra.chat_queue.id);
+    }
+);
+
+test(
+    'global manager install protects other plugins, integrity and malformed configuration',
+    { timeout: 70000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { manager: true });
+        const { dialog } = await managerInstall(browser, site, 'Install for all users');
+        const command =
+            'node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure';
+        assert.equal(await dialog.locator('code').textContent(), command);
+        await site.stop();
+        const file = path.join(site.root, 'config.yaml');
+        const original = fs.readFileSync(file, 'utf8');
+        const run = () =>
+            execFileSync(process.execPath, command.split(' ').slice(1), {
+                cwd: site.root,
+                encoding: 'utf8',
+                stdio: 'pipe',
+            });
+        function blocked(config, reason) {
+            fs.writeFileSync(file, config);
+            assert.throws(run, reason);
+            assert.equal(fs.readFileSync(file, 'utf8'), config);
+            assert.ok(!fs.existsSync(path.join(site.root, 'plugins/ChatQueue')));
+        }
+        blocked(original.replace('checkIntegrity: true', 'checkIntegrity: false'), /checkIntegrity/);
+        blocked(original + '\nenableServerPlugins: true\n', /duplicate settings/);
+        blocked(
+            original.replace('enableServerPlugins: false', 'enableServerPlugins: &shared false'),
+            /plain boolean/
+        );
+        fs.mkdirSync(path.join(site.root, 'plugins'), { recursive: true });
+        fs.writeFileSync(path.join(site.root, 'plugins/other.mjs'), '');
+        blocked(original, /other plugins/);
+        fs.writeFileSync(file, original.replace('enableServerPlugins: false', 'enableServerPlugins: true'));
+        assert.match(run(), /Installed/);
+        assert.equal(fs.readFileSync(path.join(site.root, 'plugins/other.mjs'), 'utf8'), '');
     }
 );

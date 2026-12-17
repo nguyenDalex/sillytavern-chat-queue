@@ -1,0 +1,40 @@
+import { clientVersion, checks } from './report.js';
+
+export const repository = 'sillytavern-chat-queue';
+
+// Only construct commands for a known checkout in a standard location.
+// Never paste a server-supplied path, untrusted handle or URL into a shell.
+export function installCommand(scope, handle, admin) {
+    if (!admin) return null;
+    let prefix;
+    if (scope === 'global') prefix = 'public/scripts/extensions/third-party';
+    else if (scope === 'local' && typeof handle === 'string' && /^[a-zA-Z0-9_-]+$/.test(handle)) {
+        prefix = 'data/' + handle + '/extensions';
+    } else return null;
+    return 'node ./' + prefix + '/' + repository + '/install.mjs . server --configure';
+}
+
+export function setupResult(health) {
+    if (!health)
+        return {
+            install: true,
+            message: 'Server plugin unreachable. If already installed, restart SillyTavern and refresh the page.',
+        };
+    if (health.pluginVersion !== clientVersion)
+        return {
+            install: true,
+            message: 'Versions differ. Update the server plugin to match the extension, then restart.',
+        };
+    // Setup checks the worker without sending model addresses or generating a prompt.
+    const issue = checks({ ...health, model: undefined }).find((row) => row.hint);
+    if (issue) return { message: issue.hint };
+    if (!health.database || !health.integrity || !health.http || !health.sqlite)
+        return { message: 'Could not verify the server. Open Queue diagnostics for details.' };
+    return {
+        ready: true,
+        message:
+            health.worker === 'paused'
+                ? 'Setup complete. Resume the queue when ready.'
+                : 'Setup complete. The background worker is ready.',
+    };
+}

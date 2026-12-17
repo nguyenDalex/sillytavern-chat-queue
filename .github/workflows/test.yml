@@ -26,7 +26,7 @@ jobs:
           package-manager-cache: false
       - name: Check runtime syntax
         run: |
-          for file in install.mjs client/*.js server/*.mjs; do
+          for file in *.mjs client/*.js server/*.mjs; do
             node --check "$file"
           done
       - run: npm test

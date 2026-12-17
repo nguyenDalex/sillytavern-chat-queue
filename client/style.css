@@ -28,6 +28,7 @@ dialog.cq-review,
 #cq-options[hidden],
 #cq-menu[hidden],
 #cq-menu [hidden],
+.cq-review [hidden],
 #cq-add[hidden],
 .cq-strip[hidden] {
     display: none !important;
@@ -504,7 +505,7 @@ dialog.cq-review,
     justify-items: center;
     gap: 6px;
 }
-.cq-empty i {
+.cq-empty > i {
     font-size: 24px;
     color: var(--cq-accent);
     margin-bottom: 6px;
@@ -880,3 +881,67 @@ dialog.cq-diagnostics {
 .cq-diag-actions button { flex: auto; }
 .cq-diag-actions button:disabled { opacity: .6; }
 .cq-diagnostics .cq-diag-actions button:last-child { background: var(--cq-accent); color: #112e2a; }
+
+dialog.cq-setup {
+    width: min(478px, 94vw);
+    font-size: 14px;
+    line-height: 1.45;
+}
+.cq-setup .cq-installed {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 6px;
+    color: var(--cq-accent);
+    font-size: 13px;
+}
+.cq-setup-steps {
+    display: grid;
+    gap: 8px;
+    border-block: 1px solid var(--cq-border);
+    margin: 16px 0 12px;
+    padding: 16px 0;
+}
+.cq-setup-steps strong {
+    font-size: 15px;
+}
+.cq-setup-steps strong:not(:first-child) {
+    margin-top: 10px;
+}
+.cq-setup .cq-command {
+    display: block;
+    padding: 12px;
+    background: #0003;
+    border: 1px solid var(--cq-border);
+    border-radius: 9px;
+    color: var(--cq-text);
+    font: 13px/1.5 monospace;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: all;
+    -webkit-user-select: all;
+}
+.cq-setup-status {
+    margin-top: 12px;
+    color: var(--cq-warn);
+    font-size: 13px;
+}
+.cq-setup .cq-diag-actions a {
+    font-size: 13px;
+    color: var(--cq-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.cq-setup .cq-diag-actions button {
+    flex: 0 0 auto;
+}
+.cq-setup button.cq-control {
+    min-height: 36px;
+}
+@media (max-width: 600px), (pointer: coarse) {
+    .cq-setup button.cq-control, .cq-setup .cq-diag-actions a {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+    }
+}

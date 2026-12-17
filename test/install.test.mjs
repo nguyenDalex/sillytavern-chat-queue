@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { installCommand, setupResult } from '../client/setup-plan.js';
+import { clientVersion } from '../client/report.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 function layout(t) {
@@ -51,9 +53,75 @@ test('browser manifest and project metadata agree on version and author', () => 
     const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
     const pkg = read('package.json');
     const manifest = read('client/manifest.json');
+    const manager = read('manifest.json');
+    assert.deepEqual(manager, {
+        ...manifest,
+        js: 'client/index.js',
+        css: 'client/style.css',
+        hooks: { install: 'onInstall' },
+    });
+    for (const file of [manager.js, manager.css]) assert.ok(fs.statSync(path.join(root, file)).isFile());
     assert.equal(pkg.version, manifest.version);
     assert.equal(pkg.author, manifest.author);
     assert.equal(pkg.private, true);
+});
+
+test('setup offers a fixed command only for supported admin installs', () => {
+    assert.equal(
+        installCommand('local', 'default-user', true),
+        'node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure'
+    );
+    assert.equal(
+        installCommand('global', 'ignored', true),
+        'node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure'
+    );
+    for (const scope of ['local', 'global']) assert.equal(installCommand(scope, 'alice', false), null);
+    for (const handle of [undefined, '', '..', '../other', 'a b', 'a;pwd', '$(echo)', 'a\nb', 'a\n', 'user/name'])
+        assert.equal(installCommand('local', handle, true), null);
+    assert.equal(installCommand('unknown', 'alice', true), null);
+});
+
+test('setup checks version and worker readiness independently of model selection', () => {
+    const ready = {
+        pluginVersion: clientVersion,
+        version: '1.19.1',
+        worker: 'ready',
+        database: true,
+        http: true,
+        sqlite: true,
+        integrity: true,
+        model: 'unsupported',
+    };
+    assert.equal(setupResult(null).install, true);
+    assert.equal(setupResult({ ...ready, pluginVersion: '1.6.3' }).install, true);
+    assert.ok(setupResult(ready).ready);
+    assert.ok(setupResult({ ...ready, worker: 'paused' }).ready);
+    for (const failure of [
+        { version: '1.20.0' },
+        { worker: 'stopped' },
+        { http: false },
+        { sqlite: false },
+        { integrity: false },
+        { database: false },
+        { database: undefined },
+    ])
+        assert.ok(!setupResult({ ...ready, ...failure }).ready);
+});
+
+test('configuration is opt-in, limited to native server installs and refuses symlinks', (t) => {
+    const { server } = layout(t);
+    const cwd = path.dirname(path.dirname(server));
+    const args = [path.join(root, 'install.mjs'), '.', 'server', '--configure'];
+    const run = () => spawnSync(process.execPath, args, { cwd, encoding: 'utf8' });
+    assert.match(run().stderr, /server.js/);
+    fs.writeFileSync(path.join(cwd, 'server.js'), '');
+    fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify({ name: 'sillytavern', version: '1.19.1' }));
+    fs.symlinkSync('package.json', path.join(cwd, 'config.yaml'));
+    assert.match(run().stderr, /regular config.yaml/);
+    assert.ok(!fs.existsSync(server));
+    args[2] = 'client';
+    assert.match(run().stderr, /Use node install/);
+    assert.ok(!fs.existsSync(server));
 });
 
 test('native install detects server.js and creates the third-party and plugins directories', (t) => {

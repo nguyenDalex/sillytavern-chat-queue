@@ -21,8 +21,11 @@ function shortcutSetting(add, submit) {
     const hint = el('small', '');
     const field = composer();
     const originalHint = field.getAttribute('enterkeyhint');
+    // Until the first successful poll, leave SillyTavern's native input alone.
+    // After that, a transient outage must never redirect a queued draft to Send.
+    let connectedOnce = false;
     function updateShortcut() {
-        const on = toggleEnter.checked;
+        const on = connectedOnce && toggleEnter.checked;
         hint.textContent = on ? 'Shift+Enter adds a line' : 'Use the Queue button';
         add.title = on ? 'Queue message (Enter)' : 'Queue message';
         if (on && active() && supportsQueue()) {
@@ -42,8 +45,15 @@ function shortcutSetting(add, submit) {
 
     updateShortcut();
     field.addEventListener('focus', updateShortcut);
-    bindQueueInput(field, () => toggleEnter.checked && canQueueWithEnter(), submit);
-    return { setting, updateShortcut };
+    bindQueueInput(field, () => connectedOnce && toggleEnter.checked && canQueueWithEnter(), submit);
+    function setOffline(offline) {
+        setting.hidden = offline;
+        if (!offline && !connectedOnce) {
+            connectedOnce = true;
+            updateShortcut();
+        }
+    }
+    return { setting, updateShortcut, setOffline };
 }
 
 export function createPanel(handlers) {
@@ -81,7 +91,7 @@ export function createPanel(handlers) {
     header.append(heading, pause, gear, close);
 
     const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);
-    const { setting, updateShortcut } = shortcutSetting(add, handlers.submit);
+    const { setting, updateShortcut, setOffline } = shortcutSetting(add, handlers.submit);
     const feedback = el('div', 'cq-notice');
     feedback.setAttribute('role', 'status');
 
@@ -121,6 +131,7 @@ export function createPanel(handlers) {
 
     function render(view, busy) {
         const { offline, paused, live, running, unread, needs, complete, mine } = view;
+        setOffline(offline);
         unreadDot.hidden = !unread || offline;
         count.textContent = offline ? '!' : String(live.length);
         badge.classList.toggle('cq-on', live.length > 0);
@@ -139,7 +150,7 @@ export function createPanel(handlers) {
             ? 'Start waiting jobs'
             : 'Finish the current generation and hold new jobs until Resume';
         pause.setAttribute('aria-label', verb + ' queue');
-        queueButton.render(view.hasChat, busy || !!mine || offline);
+        queueButton.render(view.hasChat && !offline, busy || !!mine);
         const message = composerStatus(view);
         strip.hidden = !message;
         strip.textContent = message;
