@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { anchor, nativeSaveBarrier, saveTurn, readChat } from '../server/chat.mjs';
+import { anchor, canReload, nativeSaveBarrier, saveTurn, readChat } from '../server/chat.mjs';
 
 function fixture(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-queue-'));
@@ -110,4 +110,77 @@ test('a native save cannot persist a temporary prompt draft', async (t) => {
     const response = await layer.handle({ body: { chat: rows } }, res);
     assert.equal(response.error, 'queue_draft');
     assert.equal(readChat(dirs, job).revision, revision);
+});
+
+function swipeFixture(t, legacy = false) {
+    const setup = fixture(t);
+    const { job, dirs, file } = setup;
+    const { rows } = readChat(dirs, job);
+    rows.push({ is_user: true, mes: 'Question', name: 'U' });
+    const last = { mes: 'Selected', is_user: false, name: 'A', extra: { model: 'old', custom: 12 } };
+    if (!legacy)
+        Object.assign(last, {
+            swipe_id: 1,
+            swipes: ['First', 'Selected'],
+            swipe_info: [{ extra: { model: 'first' } }, { extra: { ...last.extra } }],
+        });
+    rows.push(last);
+    fs.writeFileSync(file, rows.map((row) => JSON.stringify(row)).join('\n'));
+    const view = {
+        integrity: 'before',
+        history: rows.slice(1).map((m) => [m.is_user, m.name, m.mes, m.swipe_id ?? 0]),
+        swipes: last.swipes ?? [last.mes],
+    };
+    Object.assign(job, {
+        integrity: 'before',
+        revision: anchor(dirs, job, view),
+        kind: 'swipe',
+        swipeCount: 2,
+        generated: 2,
+        model: 'new',
+        reply: null,
+        alternatives: [
+            { reply: 'New A', started: 1, ended: 2, reasoning: 'Test' },
+            { reply: 'New B', started: 3, ended: 4 },
+        ],
+    });
+    return { ...setup, view, original: rows };
+}
+test('swipes append to the existing reply without changing the selected text, previous metadata, or turn count', async (t) => {
+    const { job, dirs, save, view, original } = swipeFixture(t);
+    const token = await save();
+    assert.equal(await save(() => assert.fail('duplicate write')), token);
+    const { rows } = readChat(dirs, job);
+    assert.equal(rows.length, original.length);
+    assert.deepEqual(rows.slice(1, -1), original.slice(1, -1));
+    const last = rows.at(-1);
+    assert.equal(last.mes, 'Selected');
+    assert.equal(last.swipe_id, 1);
+    assert.deepEqual(last.extra, original.at(-1).extra);
+    assert.deepEqual(last.swipes, ['First', 'Selected', 'New A', 'New B']);
+    assert.deepEqual(last.swipe_info.slice(0, 2), original.at(-1).swipe_info);
+    assert.equal(last.swipe_info[2].extra.reasoning, 'Test');
+    assert.equal(last.swipe_info[3].extra.model, 'new');
+    assert.equal(canReload(rows, job, view), true);
+    assert.equal(canReload(rows, job, { ...view, swipes: ['Edited', 'Selected'] }), false);
+    job.alternatives.pop();
+    await assert.rejects(save(), /Missing swipe/);
+});
+test('older text replies get native swipe arrays and keep the original as choice zero', async (t) => {
+    const { job, dirs, save, original } = swipeFixture(t, true);
+    await save();
+    const last = readChat(dirs, job).rows.at(-1);
+    assert.deepEqual(last.swipes, ['Selected', 'New A', 'New B']);
+    assert.equal(last.swipe_id, 0);
+    assert.deepEqual(last.swipe_info[0].extra, original.at(-1).extra);
+});
+test('a changed chat or a greeting cannot receive queued swipes', async (t) => {
+    const { job, dirs, save, file } = swipeFixture(t);
+    fs.appendFileSync(file, '\n' + JSON.stringify({ is_user: true, mes: 'Something new' }));
+    const altered = fs.readFileSync(file, 'utf8');
+    await assert.rejects(save(), /changed/);
+    assert.equal(fs.readFileSync(file, 'utf8'), altered);
+    const fresh = fixture(t);
+    Object.assign(fresh.job, { kind: 'swipe', generated: 2, alternatives: job.alternatives });
+    await assert.rejects(fresh.save(), /saved text reply/);
 });

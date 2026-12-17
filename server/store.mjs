@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './chat.mjs';
+import { SAMPLE_LIMIT } from './estimates.mjs';
 
 export const HISTORY_LIMIT = 20;
 export const preview = (message) => message.slice(0, 120);
@@ -23,9 +24,18 @@ function summarize(job) {
         'savedIntegrity',
         'chars',
         'unread',
+        'kind',
+        'swipeCount',
+        'generated',
+        'stepStarted',
+        'elapsedMs',
     ];
     const summary = Object.fromEntries(fields.map((key) => [key, job[key]]));
-    return { ...summary, preview: preview(job.message), hasReply: Boolean(job.reply) };
+    return {
+        ...summary,
+        preview: preview(job.message),
+        hasReply: Boolean(job.reply || (job.state === 'review' && job.alternatives?.length)),
+    };
 }
 
 export class JobStore {
@@ -39,11 +49,17 @@ export class JobStore {
               id TEXT PRIMARY KEY, owner TEXT, position INTEGER, state TEXT, summary TEXT, data TEXT
             );
             CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, paused INTEGER);
+            CREATE TABLE IF NOT EXISTS timings (
+                owner TEXT, model TEXT, samples TEXT, PRIMARY KEY(owner, model)
+            );
         `);
 
         // Position belongs to the scheduler. Updates to the job body must
         // preserve the ordering established by a drag or the arrow buttons.
         this.sql = {
+            timings: db.prepare('SELECT model, samples FROM timings WHERE owner=?'),
+            samples: db.prepare('SELECT samples FROM timings WHERE owner=? AND model=?'),
+            remember: db.prepare('INSERT OR REPLACE INTO timings (owner, model, samples) VALUES (?,?,?)'),
             record: db.prepare(`
                 INSERT INTO jobs (id, owner, position, state, summary, data) VALUES (?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET
@@ -108,6 +124,18 @@ export class JobStore {
             jobs: this.sql.list.all(owner).map((row) => JSON.parse(row.summary)),
             paused: Boolean(this.sql.paused.get(owner)?.paused),
         };
+    }
+
+    timings(owner) {
+        return new Map(this.sql.timings.all(owner).map((row) => [row.model, JSON.parse(row.samples)]));
+    }
+
+    observe(owner, model, duration) {
+        if (!model) return;
+        const row = this.sql.samples.get(owner, model);
+        const samples = row ? JSON.parse(row.samples) : [];
+        samples.push(duration);
+        this.sql.remember.run(owner, model, JSON.stringify(samples.slice(-SAMPLE_LIMIT)));
     }
 
     setPaused(owner, paused) {

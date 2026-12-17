@@ -7,11 +7,12 @@ const fail = (reason) => {
 
 // Persist a narrow subset of Chat Completion fields. Connection credentials
 // are applied by SillyTavern, never copied into the job or into browser storage.
-export function capture(data, configuredURL) {
+export function capture(data, configuredURL, type = 'normal') {
     if (
         !data ||
         data.chat_completion_source !== 'custom' ||
-        data.type !== 'normal' ||
+        data.type !== type ||
+        !['normal', 'swipe'].includes(type) ||
         data.custom_url !== configuredURL ||
         !/^http:\/\/(host\.docker\.internal|127\.0\.0\.1|localhost)(:\d+)?(\/[\w.-]+)*\/?$/.test(configuredURL)
     ) {

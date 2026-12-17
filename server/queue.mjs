@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Problem } from './chat.mjs';
 import { editSlot, withMessage } from './model.mjs';
 import { HISTORY_LIMIT, JobStore, preview } from './store.mjs';
+import { estimateQueue } from './estimates.mjs';
 
 const ACTIVE_LIMIT = 20;
 const UNRESOLVED_LIMIT = 40;
@@ -39,7 +40,7 @@ export class Queue {
             if (this.editors.has(job.id)) job.editing = true;
             if (job.id === this.current?.id) Object.assign(job, this.current.progress);
         }
-        return snapshot;
+        return snapshot.jobs.some(isActive) ? estimateQueue(snapshot, this.store.timings(owner)) : snapshot;
     }
 
     connect(owner, credentials) {
@@ -63,13 +64,20 @@ export class Queue {
     add(job) {
         if (this.store.exists(job.id)) {
             const old = this.get(job.owner, job.id);
-            if (old.avatar !== job.avatar || old.chat !== job.chat || old.message !== job.message)
+            if (
+                old.avatar !== job.avatar ||
+                old.chat !== job.chat ||
+                old.message !== job.message ||
+                old.kind !== job.kind ||
+                old.swipeCount !== job.swipeCount
+            )
                 throw new Problem('Request ID already used.');
             return;
         }
         this.checkSpace(job);
-        this.services.check(job);
-        this.store.record({ ...job, state: 'waiting', created: Date.now() });
+        const target = this.services.check(job);
+        const seedOffset = job.kind === 'swipe' ? target?.rows?.at(-1)?.swipes?.length || 1 : undefined;
+        this.store.record({ ...job, seedOffset, state: 'waiting', created: Date.now() });
         this.kick();
     }
 
@@ -77,7 +85,8 @@ export class Queue {
     // only delay generation for the duration of one lease.
     edit(owner, { id, action, token, message }) {
         const job = this.get(owner, id);
-        if (job.state !== 'waiting') throw new Problem('Only waiting messages can be edited.');
+        if (job.state !== 'waiting' || job.kind === 'swipe')
+            throw new Problem('Only waiting messages can be edited.');
         let editor = this.editors.get(id);
         if (action === 'begin') {
             if (editor) throw new Problem('This message is already being edited.');
@@ -146,7 +155,10 @@ export class Queue {
     updateJob(job, action) {
         const { owner, id, state } = job;
         if (action === 'cancel' && ['waiting', 'running'].includes(state)) {
-            this.store.record({ ...job, state: 'cancelled', payload: null, ended: Date.now() });
+            if (job.kind === 'swipe' && job.generated) {
+                // Stop the remaining calls but keep all checkpointed alternatives.
+                this.store.record(this.readyToSave({ ...job, ended: job.alternatives.at(-1).ended }));
+            } else this.store.record({ ...job, state: 'cancelled', payload: null, ended: Date.now() });
             if (this.editors.has(id)) this.release(id);
             if (this.current?.id === id) this.current.controller.abort();
             this.store.trimHistory(owner);
@@ -155,7 +167,7 @@ export class Queue {
         } else if (action === 'retry' && ['review', 'failed', 'interrupted'].includes(state)) {
             this.checkSpace(job);
             this.services.check(job);
-            this.store.record({ ...job, state: job.reply ? 'saving' : 'waiting', error: null });
+            this.store.record({ ...job, state: state === 'review' ? 'saving' : 'waiting', error: null });
         } else {
             throw new Problem('This action is no longer available.');
         }
@@ -206,15 +218,26 @@ export class Queue {
         }
     }
 
+    readyToSave(job) {
+        return { ...job, state: 'saving', nextIntegrity: randomUUID(), payload: null };
+    }
+
     async generateReply(job, current) {
         const { signal } = current.controller;
-        const running = { ...job, state: 'running', started: Date.now() };
+        const now = Date.now();
+        const running = { ...job, state: 'running', started: job.generated ? job.started : now, stepStarted: now };
         this.store.record(running);
         let result;
         try {
             this.services.check(running);
+            const payload = { ...running.payload };
+            // With a fixed seed, repeating the exact same request tends to
+            // duplicate the selected answer. Keep each alternative reproducible.
+            if (job.kind === 'swipe' && Number.isInteger(payload.seed) && payload.seed >= 0) {
+                payload.seed = (payload.seed + job.generated + job.seedOffset) % 2147483647;
+            }
             result = await this.services.generate(
-                running.payload,
+                payload,
                 this.sessions.get(running.owner),
                 AbortSignal.any([signal, AbortSignal.timeout(GENERATION_TIMEOUT_MS)]),
                 (progress) => {
@@ -232,19 +255,31 @@ export class Queue {
         }
         if (signal.aborted) return;
 
-        // Commit the reply before touching the chat file. A restart can replay
-        // this save without resubmitting the original prompt to the model.
-        const saving = {
+        const ended = Date.now();
+        const elapsed = Math.max(1, ended - now);
+        const completed = {
             ...running,
-            ...result,
-            ended: Date.now(),
+            ended,
             chars: result.reply.length,
-            state: 'saving',
-            nextIntegrity: randomUUID(),
-            payload: null,
+            elapsedMs: (job.elapsedMs ?? 0) + elapsed,
         };
-        this.store.record(saving);
-        return saving;
+        if (job.kind === 'swipe') {
+            completed.alternatives = [...job.alternatives, { ...result, started: now, ended }];
+            completed.generated = completed.alternatives.length;
+            completed.finish = ['length', 'max_tokens'].includes(job.finish) ? job.finish : result.finish;
+        } else Object.assign(completed, result);
+
+        // Each model call has its own checkpoint. Return to the scheduler
+        // between swipes so pausing, cancelling and restarting are safe.
+        const more = job.kind === 'swipe' && completed.generated < completed.swipeCount;
+        const checkpoint = more ? { ...completed, state: 'waiting', chars: 0 } : this.readyToSave(completed);
+        this.store.record(checkpoint);
+        try {
+            this.store.observe(job.owner, job.model, elapsed);
+        } catch (error) {
+            console.warn('[chat-queue] Could not update generation timing', error.code ?? error.name);
+        }
+        if (!more) return checkpoint;
     }
 
     async saveReply(job) {
@@ -267,6 +302,7 @@ export class Queue {
             message: preview(job.message),
             reply: null,
             reasoning: null,
+            alternatives: undefined,
         });
         this.store.trimHistory(job.owner);
     }

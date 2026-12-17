@@ -425,3 +425,129 @@ test('editing one queue leaves another account free to run and clear its own his
     assert.equal(q.list('bob').jobs.length, 0);
     assert.equal(q.list('alice').jobs.length, 2);
 });
+
+function swipes(id, swipeCount = 3) {
+    return {
+        ...job(id),
+        kind: 'swipe',
+        swipeCount,
+        generated: 0,
+        alternatives: [],
+        model: 'small',
+        payload: { id, seed: 123, type: 'swipe' },
+    };
+}
+
+test('swipe batches checkpoint each response, respect pause and retain progress after a restart', async (t) => {
+    const seeds = [];
+    let saved;
+    const { q, open } = fixture(t, {
+        generate(payload) {
+            seeds.push(payload.seed);
+            if (seeds.length === 1) q.action('alice', null, 'pause');
+            return { reply: 'choice ' + seeds.length, reasoning: 'private', finish: 'stop' };
+        },
+        save(job) {
+            saved = job;
+            return 'new';
+        },
+    });
+    q.add(swipes('a'));
+    assert.throws(() => q.edit('alice', { id: 'a', action: 'begin' }), /Only waiting/);
+    assert.throws(() => q.add({ ...job('b'), chat: 'a' }), /already/);
+    await q.work;
+    const [progress] = q.list('alice').jobs;
+    assert.equal(progress.generated, 1);
+    assert.equal(progress.state, 'waiting');
+    assert.equal(progress.alternatives, undefined);
+    assert.equal(q.get('alice', 'a').alternatives[0].reply, 'choice 1');
+    assert.equal(q.store.timings('alice').get('small').length, 1);
+    await q.close();
+    const next = open();
+    t.after(() => next.close());
+    next.connect('alice', {});
+    next.action('alice', null, 'resume');
+    await next.work;
+    assert.deepEqual(seeds, [124, 125, 126]);
+    assert.deepEqual(
+        saved.alternatives.map((x) => x.reply),
+        ['choice 1', 'choice 2', 'choice 3']
+    );
+    assert.equal(saved.payload, null);
+    const completed = next.get('alice', 'a');
+    assert.equal(completed.state, 'completed');
+    assert.equal(completed.alternatives, undefined);
+    assert.equal(completed.unread, true);
+    next.action('alice', null, 'clear');
+    assert.equal(next.store.timings('alice').get('small').length, 3);
+    assert.equal(next.store.timings('bob').size, 0);
+});
+
+test('a failed swipe resumes the unfinished generation and retry save never calls the model again', async (t) => {
+    let calls = 0,
+        saves = 0;
+    const { q } = fixture(t, {
+        generate() {
+            calls++;
+            if (calls === 2) throw Error('offline');
+            return { reply: 'response ' + calls, finish: 'stop' };
+        },
+        save() {
+            if (++saves === 1) throw Error('changed');
+            return 'new';
+        },
+    });
+    q.add(swipes('a', 2));
+    await q.work;
+    assert.equal(q.get('alice', 'a').state, 'failed');
+    assert.equal(q.get('alice', 'a').generated, 1);
+    assert.equal(q.list('alice').jobs[0].hasReply, false);
+    q.connect('alice', {});
+    q.action('alice', 'a', 'retry');
+    await q.work;
+    assert.equal(q.get('alice', 'a').state, 'review');
+    assert.deepEqual(
+        q.get('alice', 'a').alternatives.map((x) => x.reply),
+        ['response 1', 'response 3']
+    );
+    assert.equal(q.list('alice').jobs[0].hasReply, true);
+    q.action('alice', 'a', 'retry');
+    await q.work;
+    assert.equal(q.get('alice', 'a').state, 'completed');
+    assert.equal(calls, 3);
+    assert.equal(saves, 2);
+});
+
+test('stop during a swipe batch saves only completed alternatives and drops the late result', async (t) => {
+    let runs = 0,
+        saved;
+    const { q } = fixture(t, {
+        generate(payload, session, signal) {
+            if (++runs === 1) return result;
+            return new Promise((resolve) => signal.addEventListener('abort', () => resolve({ reply: 'late' })));
+        },
+        save(job) {
+            saved = job;
+            return 'new';
+        },
+    });
+    q.add(swipes('a', 4));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(q.get('alice', 'a').generated, 1);
+    q.action('alice', 'a', 'cancel');
+    await q.work;
+    assert.deepEqual(
+        saved.alternatives.map((x) => x.reply),
+        ['ok']
+    );
+    assert.equal(q.get('alice', 'a').state, 'completed');
+    assert.equal(runs, 2);
+});
+
+test('swipe requests require the matching mode and a single generation per call', () => {
+    const url = 'http://localhost:1234/v1';
+    const data = { ...editable('a').payload, type: 'swipe' };
+    assert.equal(capture(data, url, 'swipe').type, 'swipe');
+    assert.throws(() => capture(data, url));
+    assert.throws(() => capture({ ...data, n: 2 }, url, 'swipe'));
+});

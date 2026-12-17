@@ -17,6 +17,10 @@ function start() {
     const panel = createPanel({
         refresh,
         submit,
+        addSwipes: (count) =>
+            perform(async () => {
+                accept(await enqueue(count));
+            }),
         action,
         open: (job) =>
             perform(async () => {

@@ -1,8 +1,48 @@
 import { button, el, icon } from './dom.js';
 import { bindQueueInput } from './input.js';
-import { active, canQueueWithEnter, composer, supportsQueue } from './integration.js';
+import { active, canQueueWithEnter, composer, supportsQueue, swipeTarget } from './integration.js';
 import { createJobList } from './list.js';
-import { label, status } from './state.js';
+import { label, preview, status } from './state.js';
+
+function swipeControls(submit) {
+    const row = el('div', 'cq-swipes');
+    const caption = el('div', 'cq-swipe-caption');
+    const hint = el('small', '');
+    caption.append(el('strong', '', 'Last reply'), hint);
+    const count = el('select', 'cq-swipe-count');
+    count.setAttribute('aria-label', 'Number of extra swipes');
+    const preference = 'chat-queue.swipes.v1';
+    for (let i = 1; i <= 10; i++) count.add(new Option(String(i), String(i)));
+    count.value = '3';
+    try {
+        const value = localStorage.getItem(preference);
+        if (value && Array.from(count.options).some((option) => option.value === value)) count.value = value;
+    } catch {
+        /* private browser */
+    }
+    count.onchange = () => {
+        try {
+            localStorage.setItem(preference, count.value);
+        } catch {
+            /* session only */
+        }
+    };
+    const add = button('cq-control cq-more', 'Add swipes', 'plus', 'Add swipes');
+    add.title = 'Queue alternatives for the last reply and keep the current selection';
+    add.onclick = () => submit(Number(count.value));
+    row.append(caption, count, add);
+    function render(view, busy) {
+        const target = swipeTarget();
+        row.hidden = !target || view.offline;
+        if (!target) return;
+        count.disabled = add.disabled = busy || !!view.mine;
+        const note = view.mine
+            ? 'Chat already queued'
+            : target.choices + (target.choices === 1 ? ' choice' : ' choices') + ' · ' + target.label;
+        if (hint.textContent !== note) hint.textContent = note;
+    }
+    return { row, render };
+}
 
 function shortcutSetting(add, submit) {
     const setting = el('label', 'cq-enter');
@@ -70,7 +110,8 @@ export function createPanel(handlers) {
     const heading = el('div', 'cq-heading');
     const summary = el('div', 'cq-summary');
     summary.setAttribute('role', 'status');
-    heading.append(el('strong', '', 'Chat queue'), summary);
+    const eta = el('div', 'cq-eta');
+    heading.append(el('strong', '', 'Chat queue'), summary, eta);
     const pause = button('cq-control', 'Pause queue');
     const close = button('cq-icon', 'Close queue', 'xmark');
     header.append(heading, pause, close);
@@ -80,7 +121,8 @@ export function createPanel(handlers) {
     const feedback = el('div', 'cq-notice');
     feedback.setAttribute('role', 'status');
 
-    panel.append(header, feedback, list, setting);
+    const swipes = swipeControls(handlers.addSwipes);
+    panel.append(header, feedback, swipes.row, list, setting);
     document.body.append(panel);
     function position() {
         if (panel.hidden) return;
@@ -119,7 +161,8 @@ export function createPanel(handlers) {
 
         summary.classList.toggle('cq-done', complete);
         if (summary.textContent !== view.summary) summary.textContent = view.summary;
-        badge.title = 'Chat queue · ' + summary.textContent;
+        if (eta.textContent !== view.eta) eta.textContent = view.eta;
+        badge.title = ['Chat queue', summary.textContent, view.eta].filter(Boolean).join(' · ');
         badge.setAttribute('aria-label', badge.title);
         pause.hidden = offline;
         const verb = paused ? 'Resume' : 'Pause';
@@ -131,9 +174,10 @@ export function createPanel(handlers) {
         strip.hidden = !mine;
         if (mine)
             strip.textContent =
-                [label[mine.state], status(mine)].filter(Boolean).join(' · ') + '  —  ' + mine.preview;
+                [label[mine.state], status(mine)].filter(Boolean).join(' · ') + '  —  ' + preview(mine);
 
         pause.onclick = () => handlers.action(paused ? 'resume' : 'pause');
+        swipes.render(view, busy);
         renderList(view);
     }
 

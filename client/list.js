@@ -1,14 +1,14 @@
 import { button, el, icon } from './dom.js';
 import { bindReordering } from './drag.js';
 import { context } from './integration.js';
-import { label, pending, status } from './state.js';
+import { label, pending, preview, status } from './state.js';
 
 function createRow(job, waiting, handlers) {
     const item = el('div', 'cq-row cq-' + job.state);
     item.dataset.id = job.id;
     item.classList.toggle('cq-unread', Boolean(job.unread));
     const open = button('cq-open', 'Open ' + job.label + ' · ' + job.chat + (job.unread ? ' · Unread reply' : ''));
-    open.title = [job.chat, job.preview, job.model].join('\n');
+    open.title = [job.chat, preview(job), job.model].join('\n');
     const photo = el('img', 'cq-photo');
     photo.alt = '';
     photo.src = context().getThumbnailUrl('avatar', job.avatar);
@@ -19,7 +19,7 @@ function createRow(job, waiting, handlers) {
         el('span', 'cq-state', job.unread ? 'Unread' : job.editing ? 'Editing' : label[job.state])
     );
     const name = job.chat.startsWith(job.label + ' - ') ? job.chat.slice(job.label.length + 3) : job.chat;
-    body.append(title, el('span', 'cq-chat', name), el('span', 'cq-preview', job.preview));
+    body.append(title, el('span', 'cq-chat', name), el('span', 'cq-preview', preview(job)));
     open.append(photo, body);
     open.onclick = () => handlers.open(job);
     const controls = el('div', 'cq-controls');
@@ -41,12 +41,22 @@ function createRow(job, waiting, handlers) {
             controls.prepend(grip);
             controls.classList.add('cq-movable');
         }
-        if (!job.editing) control('edit', 'Edit queued message', 'pen', () => handlers.edit(job));
+        if (!job.editing && job.kind !== 'swipe')
+            control('edit', 'Edit queued message', 'pen', () => handlers.edit(job));
         if (job.position > 1) control('up', 'Move up', 'arrow-up');
         if (job.position < waiting) control('down', 'Move down', 'arrow-down');
-        control('cancel', 'Cancel message', 'xmark');
+        control(
+            'cancel',
+            job.generated
+                ? 'Stop and save finished swipes'
+                : job.kind === 'swipe'
+                  ? 'Cancel swipes'
+                  : 'Cancel message',
+            'xmark'
+        );
     }
-    if (job.state === 'running') control('cancel', 'Stop generation', 'stop');
+    if (job.state === 'running')
+        control('cancel', job.generated ? 'Stop and save finished swipes' : 'Stop generation', 'stop');
     if (job.unread) control('read', 'Mark as read', 'check', () => handlers.read(job));
     if (job.error || job.state === 'cancelled')
         control('detail', 'View message and result', 'file-lines', () => handlers.review(job));
@@ -110,6 +120,7 @@ function signature({ offline, live, needs, history }) {
             job.unread,
             job.preview,
             job.hasReply,
+            job.generated,
         ])
     );
 }
@@ -123,7 +134,7 @@ export function createJobList(panel, handlers) {
     let previous;
     function appendRow(fragment, job, waiting) {
         const { item, meta } = createRow(job, waiting, handlers);
-        if (job.state === 'running') progress.set(job.id, meta);
+        if (pending(job)) progress.set(job.id, meta);
         fragment.append(item);
     }
     function render(view) {

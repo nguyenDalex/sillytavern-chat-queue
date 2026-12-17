@@ -102,3 +102,23 @@ test('failed dry runs remove their draft and listener without touching a replace
     assert.equal(context.chat, replacement);
     assert.deepEqual(replacement, [{ mes: 'Another chat' }]);
 });
+
+test('a swipe dry run leaves the current reply selected and uses no temporary user message', async () => {
+    const reply = { mes: 'Selected', is_user: false, swipe_id: 1, swipes: ['Alternative', 'Selected'] };
+    const context = dryRun(async function (type, options, dry) {
+        assert.equal(type, 'swipe');
+        assert.equal(dry, true);
+        assert.equal(this.chat.at(-1), reply);
+        this.eventSource.emit('prompt', { prompt: ['previous turn'] }, true);
+    });
+    context.chat.push(reply);
+    const before = structuredClone(context.chat);
+    assert.deepEqual(await capturePrompt(context), ['previous turn']);
+    assert.deepEqual(context.chat, before);
+    assert.equal(context.eventSource.listenerCount('prompt'), 0);
+});
+test('saved swipes are acknowledged when their metadata loads, leaving the original selection intact', () => {
+    const message = { is_user: false, swipe_id: 0, swipe_info: [{}, { extra: { chat_queue: { id: saved.id } } }] };
+    assert.deepEqual(loadedReplyIds([saved], current, [message]), ['saved']);
+    assert.equal(message.swipe_id, 0);
+});

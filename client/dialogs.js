@@ -84,6 +84,7 @@ export async function review(job) {
     for (const [name, value] of [
         ['Message', detail.message],
         ['Reply', detail.reply],
+        ...(detail.swipes ?? []).map((reply, i) => ['Swipe ' + (i + 1), reply]),
     ]) {
         if (!value) continue;
         const line = el('div', 'cq-section', name);

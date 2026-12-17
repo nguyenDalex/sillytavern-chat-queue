@@ -20,9 +20,14 @@ export function loadedReplyIds(jobs, current, messages) {
     if (!current) return [];
     const unread = jobs.filter((job) => job.unread && sameChat(job, current));
     if (!unread.length) return [];
-    const present = new Set(
-        messages.filter((message) => !message.is_user).map((message) => message.extra?.chat_queue?.id)
-    );
+    const present = new Set();
+    for (const message of messages) {
+        if (message.is_user) continue;
+        present.add(message.extra?.chat_queue?.id);
+        if (Array.isArray(message.swipe_info)) {
+            for (const info of message.swipe_info) present.add(info?.extra?.chat_queue?.id);
+        }
+    }
     return unread.filter((job) => present.has(job.id)).map((job) => job.id);
 }
 
@@ -30,26 +35,49 @@ const duration = (ms) => {
     const seconds = Math.max(0, Math.floor(ms / 1000));
     return Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's';
 };
+export function etaText({ etaMs, etaState }) {
+    if (etaState === 'learning') return 'Learning model speed';
+    if (etaState === 'overrun') return 'Taking longer than usual';
+    if (!(etaMs > 0)) return '';
+    const seconds = Math.ceil(etaMs / 1000);
+    if (seconds < 60) return '~' + seconds + 's left';
+    const minutes = Math.ceil(seconds / 60);
+    if (minutes < 60) return '~' + minutes + 'm left';
+    return '~' + Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm left';
+}
+
+export function preview(job) {
+    if (job.kind !== 'swipe') return job.preview;
+    const count = job.state === 'completed' ? job.generated : job.swipeCount;
+    const noun = count === 1 ? ' swipe' : ' swipes';
+    if (job.state === 'completed') return count + noun + ' added';
+    if (job.state === 'running') return 'Swipe ' + (job.generated + 1) + ' of ' + count;
+    if (job.generated) return job.generated + ' of ' + count + ' swipes ready';
+    return 'Add ' + count + noun;
+}
+
 export function status(job, now = Date.now()) {
+    const eta = job.etaMs ? etaText(job) : '';
     if (job.state === 'running') {
         const amount = job.chars
             ? job.chars.toLocaleString() + ' characters'
             : job.bytes
               ? 'Receiving'
               : 'Waiting for model';
-        return [duration(now - job.started), amount].join(' · ');
+        return [duration(now - (job.stepStarted ?? job.started)), amount, eta].filter(Boolean).join(' · ');
     }
     if (job.state === 'completed')
         return (
             (['length', 'max_tokens'].includes(job.finish) ? 'Token limit · ' : '') +
-            duration(job.ended - job.started)
+            duration(job.elapsedMs ?? job.ended - job.started)
         );
-    if (job.state === 'waiting') return 'Position ' + job.position;
+    if (job.state === 'waiting') return ['Position ' + job.position, eta].filter(Boolean).join(' · ');
     return '';
 }
 
 // Derive display positions from server order without changing the snapshot.
-export function describeQueue({ jobs, paused }, current, offline = false) {
+export function describeQueue(snapshot, current, offline = false) {
+    const { jobs, paused } = snapshot;
     let waiting = 0;
     const live = jobs
         .filter(pending)
@@ -86,6 +114,7 @@ export function describeQueue({ jobs, paused }, current, offline = false) {
         unread,
         complete,
         summary,
+        eta: offline || paused ? '' : etaText(snapshot),
         hasChat: Boolean(current),
         mine: live.find((job) => sameChat(job, current)),
     };

@@ -2,7 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Queue } from './queue.mjs';
 import { capture, generate, session } from './model.mjs';
-import { anchor, checkTarget, matchesHistory, nativeSaveBarrier, Problem, readChat, saveTurn } from './chat.mjs';
+import {
+    anchor,
+    canReload,
+    checkTarget,
+    hasJob,
+    nativeSaveBarrier,
+    Problem,
+    readChat,
+    saveTurn,
+} from './chat.mjs';
 
 export const info = {
     id: 'chat-queue',
@@ -63,9 +72,13 @@ export async function init(router) {
     post('/list', (owner) => queue.list(owner));
     post('/anchor', (owner, dirs, body) => ({ revision: anchor(dirs, body, body.view) }));
     post('/enqueue', (owner, dirs, body) => {
+        const swiping = body.kind === 'swipe';
         if (
+            typeof body.id !== 'string' ||
             !idPattern.test(body.id) ||
-            !text(body.message, 32000) ||
+            (swiping
+                ? !Number.isInteger(body.swipeCount) || body.swipeCount < 1 || body.swipeCount > 10
+                : !text(body.message, 32000)) ||
             !text(body.label, 256) ||
             !text(body.user, 256) ||
             !text(body.integrity, 128) ||
@@ -74,7 +87,7 @@ export async function init(router) {
             throw new Problem('Invalid chat or message.', 400);
         }
         const settings = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings.json'), 'utf8'));
-        const payload = capture(body.payload, settings.oai_settings?.custom_url);
+        const payload = capture(body.payload, settings.oai_settings?.custom_url, swiping ? 'swipe' : 'normal');
         const { id, chat, avatar, label, user, message, integrity, revision } = body;
         const persona =
             typeof body.persona === 'string' && /^\/?thumbnail\?type=persona&file=[^/]+$/.test(body.persona)
@@ -87,7 +100,8 @@ export async function init(router) {
             avatar,
             label,
             user,
-            message,
+            message: swiping ? 'Add ' + body.swipeCount + (body.swipeCount === 1 ? ' swipe' : ' swipes') : message,
+            ...(swiping ? { kind: 'swipe', swipeCount: body.swipeCount, generated: 0, alternatives: [] } : {}),
             integrity,
             revision,
             persona,
@@ -100,7 +114,7 @@ export async function init(router) {
     post('/read', (owner, dirs, body) => queue.markRead(owner, body.ids));
     post('/detail', (owner, dirs, body) => {
         const job = queue.get(owner, body.id);
-        return { message: job.message, reply: job.reply };
+        return { message: job.message, reply: job.reply, swipes: job.alternatives?.map((item) => item.reply) };
     });
     post('/target', (owner, dirs, body) => {
         const job = queue.get(owner, body.id);
@@ -109,16 +123,11 @@ export async function init(router) {
         if (
             integrity !== job.integrity &&
             integrity !== job.savedIntegrity &&
-            !rows.some((row) => row.extra?.chat_queue?.id === job.id)
+            !rows.some((row) => hasJob(row, job.id))
         ) {
             throw new Problem('This chat has been replaced. Open the character to review it.');
         }
-        const tail = rows.slice(-2);
-        const mayReload =
-            body.view?.integrity === job.integrity &&
-            tail.length === 2 &&
-            tail.every((m) => m.extra?.chat_queue?.id === job.id) &&
-            matchesHistory(rows.slice(1, -2), body.view.history);
+        const mayReload = canReload(rows, job, body.view);
         return { avatar: job.avatar, chat: job.chat, integrity, mayReload };
     });
     console.info('[chat-queue] Ready');

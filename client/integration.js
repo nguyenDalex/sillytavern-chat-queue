@@ -21,7 +21,25 @@ export function supportsQueue(c = context()) {
 const view = (c) => ({
     integrity: c.chatMetadata.integrity,
     history: c.chat.map((m) => [m.is_user, m.name, m.mes, m.swipe_id ?? null]),
+    swipes: c.chat.at(-1)?.swipes ?? [c.chat.at(-1)?.mes],
 });
+export function swipeTarget() {
+    const c = context();
+    const last = c.chat.at(-1);
+    if (
+        !active() ||
+        !supportsQueue(c) ||
+        c.chat.length < 2 ||
+        last?.is_user !== false ||
+        last.is_system ||
+        last.extra?.isSmallSys ||
+        last.extra?.tool_invocations?.length ||
+        last.extra?.media?.length ||
+        !last.mes?.trim()
+    )
+        return null;
+    return { choices: last.swipes?.length || 1, label: c.name2 };
+}
 const occupied = () => ST.isGenerating() || ST.isChatSaving || !!document.querySelector('#chat .edit_textarea');
 const edited = () => occupied() || hasPendingFileAttachment();
 
@@ -51,35 +69,43 @@ export async function request(route, body = {}) {
 
 let preparing = false;
 let lastAttempt;
-export async function enqueue() {
+export async function enqueue(swipeCount = 0) {
     const c = context();
     const target = active();
     const field = composer();
     const raw = field.value;
+    const swiping = swipeCount > 0;
+    const kind = swiping ? 'swipe' : 'normal';
     if (!target) throw new Error('Open a saved character chat first.');
-    if (!raw.trim()) throw new Error('Type a message first.');
+    if (swiping && !swipeTarget()) throw new Error('Open a saved character reply to add swipes.');
+    if (!swiping && !raw.trim()) throw new Error('Type a message first.');
     if (preparing || edited())
         throw new Error('Finish editing, saving or generating, and remove any attachments first.');
-    if (raw.trimStart().startsWith('/')) throw new Error('Send commands with the normal Send button.');
+    if (!swiping && raw.trimStart().startsWith('/')) throw new Error('Send commands with the normal Send button.');
     if (!supportsQueue(c)) {
         throw new Error('Choose your local Custom Chat Completion connection.');
     }
     const settings = structuredClone(c.chatCompletionSettings);
+    if (swiping) settings.n = 1;
     const model = getChatCompletionModel(settings);
-    const key = JSON.stringify([target, raw, model, settings.custom_url]);
+    const key = JSON.stringify([target, swiping ? swipeCount : raw, model, settings.custom_url]);
     const id = lastAttempt?.key === key ? lastAttempt.id : requestId();
-    const message = c.substituteParams(getRegexedString(raw.trim(), regex_placement.USER_INPUT));
+    const message = swiping
+        ? undefined
+        : c.substituteParams(getRegexedString(raw.trim(), regex_placement.USER_INPUT));
     const persona =
         ST.user_avatar in c.powerUserSettings.personas ? c.getThumbnailUrl('persona', ST.user_avatar) : undefined;
-    const draft = {
-        name: c.name1,
-        mes: message,
-        is_user: true,
-        is_system: false,
-        send_date: new Date().toISOString(),
-        extra: { cq_draft: id },
-        force_avatar: persona,
-    };
+    const draft = swiping
+        ? undefined
+        : {
+              name: c.name1,
+              mes: message,
+              is_user: true,
+              is_system: false,
+              send_date: new Date().toISOString(),
+              extra: { cq_draft: id },
+              force_avatar: persona,
+          };
     const initialView = view(c);
     const assertCurrent = () => {
         if (
@@ -98,7 +124,7 @@ export async function enqueue() {
     // saves. The server also refuses a native save carrying this draft marker.
     const wait = document.createElement('dialog');
     wait.className = 'cq-wait';
-    wait.textContent = 'Preparing message…';
+    wait.textContent = swiping ? 'Preparing swipes…' : 'Preparing message…';
     wait.oncancel = (e) => e.preventDefault();
     document.body.append(wait);
     wait.showModal();
@@ -110,16 +136,21 @@ export async function enqueue() {
         assertCurrent();
         if (
             !Array.isArray(prompt) ||
-            !prompt.some((m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(message))
+            !prompt.length ||
+            (!swiping &&
+                !prompt.some(
+                    (m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(message)
+                ))
         ) {
             throw new Error('Could not fit your message in the prompt. Check context size or prompt settings.');
         }
-        const { generate_data: payload } = await createGenerationParameters(settings, model, 'normal', prompt);
+        const { generate_data: payload } = await createGenerationParameters(settings, model, kind, prompt);
         assertCurrent();
         lastAttempt = { id, key };
         const state = await request('enqueue', {
             ...target,
             id,
+            ...(swiping ? { kind, swipeCount } : {}),
             revision,
             user: c.name1,
             message,
@@ -127,7 +158,7 @@ export async function enqueue() {
             payload,
         });
         lastAttempt = null;
-        if (matches(target) && field.value === raw) {
+        if (!swiping && matches(target) && field.value === raw) {
             field.value = '';
             field.dispatchEvent(new Event('input', { bubbles: true }));
         }

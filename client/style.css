@@ -192,6 +192,63 @@ dialog.cq-review,
     color: var(--cq-accent);
     font-weight: 600;
 }
+.cq-eta {
+    color: var(--cq-accent);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.cq-swipes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--cq-border);
+    background: color-mix(in srgb, var(--cq-accent) 4%, transparent);
+}
+.cq-swipe-caption {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+}
+.cq-swipe-caption small {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--cq-muted);
+    font-size: 12px;
+}
+#cq-menu .cq-swipe-count,
+#cq-menu .cq-more {
+    height: 38px;
+    min-height: 38px;
+    flex: none;
+    border-radius: 9px;
+    margin: 0;
+    cursor: pointer;
+}
+#cq-menu .cq-swipe-count {
+    width: 60px;
+    font-size: 16px;
+    padding: 0 6px;
+    border: 1px solid var(--cq-border);
+    background-color: var(--cq-panel);
+    color: var(--cq-text);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+#cq-menu .cq-more {
+    background: var(--cq-accent);
+    color: #122822;
+    border: 0;
+}
+#cq-menu .cq-more:hover:not(:disabled) {
+    filter: brightness(1.1);
+}
+#cq-menu .cq-swipes :disabled {
+    opacity: 0.53;
+    cursor: default;
+}
 .cq-help {
     color: var(--cq-muted);
     font-size: 12px;
@@ -522,6 +579,13 @@ dialog.cq-editor {
     }
 }
 @media (max-width: 600px), (pointer: coarse) {
+    #cq-menu .cq-swipe-count,
+    #cq-menu .cq-more {
+        min-height: 44px;
+    }
+    .cq-swipes {
+        padding: 9px 10px;
+    }
     .cq-panel .cq-grip {
         height: 44px;
         background: var(--cq-hover);

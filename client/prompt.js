@@ -5,19 +5,22 @@ export async function capturePrompt(context, draft) {
     const event = eventTypes.GENERATE_AFTER_DATA;
     const greeting = chat[0];
     const temporary = greeting && { ...greeting };
+    // In swipe mode SillyTavern removes the final assistant turn from the
+    // prompt itself. The current selection and composer stay untouched.
+    const expected = draft ?? chat.at(-1);
     let prompt;
     const capture = (data, dry) => {
-        if (dry && chat.at(-1) === draft) prompt = data.prompt;
+        if (dry && chat.at(-1) === expected) prompt = data.prompt;
     };
     eventSource.on(event, capture);
     try {
         if (temporary) chat[0] = temporary;
-        chat.push(draft);
-        await context.generate('normal', {}, true);
+        if (draft) chat.push(draft);
+        await context.generate(draft ? 'normal' : 'swipe', {}, true);
         return prompt;
     } finally {
         eventSource.removeListener(event, capture);
-        const index = chat.indexOf(draft);
+        const index = draft ? chat.indexOf(draft) : -1;
         if (index !== -1) chat.splice(index, 1);
         if (temporary && chat[0] === temporary) chat[0] = greeting;
     }
