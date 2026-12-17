@@ -136,6 +136,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     const reopened = await open(browser, site.url);
     await reopened.locator('#cq-badge').click();
     await reopened.locator('.cq-completed').nth(2).waitFor();
+    await capture(reopened.locator('#cq-menu'), 'complete');
     const info = reopened.getByRole('button', { name: 'What does Clear history remove?' });
     const tip = reopened.getByRole('tooltip');
     await info.hover();
@@ -183,13 +184,18 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     assert.deepEqual(await colors(), hovered);
     await reopened.keyboard.press('Escape');
     await reopened.locator('#cq-badge').focus();
-    await capture(reopened.locator('#cq-menu'), 'complete');
     const phone = await open(browser, site.url, true);
     await phone.locator('#cq-badge').tap();
     await phone.getByRole('button', { name: 'What does Clear history remove?' }).tap();
     await phone.getByRole('tooltip').waitFor();
     assert.equal(await phone.getByRole('tooltip').textContent(), help);
-    await capture(phone, 'mobile-info');
+    // Include the floating tooltip and the queue, excluding unrelated welcome tips.
+    if (process.env.CAPTURE_DIR) {
+        const menu = await phone.locator('#cq-menu').boundingBox();
+        await capture(phone, 'mobile-info', {
+            clip: { x: 0, y: 0, width: phone.viewportSize().width, height: Math.ceil(menu.y + menu.height + 6) },
+        });
+    }
     await phone.getByRole('button', { name: 'What does Clear history remove?' }).tap();
     await phone.getByRole('tooltip').waitFor({ state: 'hidden' });
     await phone.locator('.cq-unread .cq-result').first().tap();
@@ -226,6 +232,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.locator('#extensionsMenuButton').click();
     await reopened.locator('#cq-wand-swipes').click();
     await reopened.getByRole('button', { name: 'Add swipes' }).waitFor();
+    await capture(reopened.getByRole('dialog', { name: 'Queue swipes for last reply' }), 'last-reply');
     await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
     await reopened.route('**/api/plugins/chat-queue/*', (route) =>
         route.fulfill({ status: 404, body: 'missing' })

@@ -6,7 +6,7 @@
 
 1. Refresh SillyTavern after installation. Open an existing one-to-one chat with a local **Custom Chat Completion** model selected.
 2. Type a message. Press **Enter** or choose **Queue** beside the composer. **Shift+Enter** inserts a new line. For an immediate foreground reply, use SillyTavern's own Send button with the model connected.
-3. Wait for the preview above the composer to say **Queued** or **Generating** before closing the browser. The preview leaves the conversation visible. The chat file receives your message and the reply together when the reply finishes.
+3. Wait for the preview above the composer to say **Queued** or **Generating** before closing the browser. If the queue is paused, check for **Message queued** and select **Resume** when you want generation to start. The preview leaves the conversation visible. The chat file receives your message and the reply together when the reply finishes.
 4. Select the **numbered circle** at the end of the top bar to open the dropdown. The count includes waiting, generating and saving items. A moving ring indicates work in progress. An orange dot indicates a problem.
 5. Click any row to open its original chat, including a waiting chat or a saved result. Clear or queue any unsent draft before switching. A strip above the composer shows progress for the current chat.
 
@@ -39,6 +39,8 @@ All choices answer the same message using the context captured when you queued i
 
 Open a saved one-to-one conversation ending with a character’s plain text reply. Select the **wand** beside the composer, choose **Queue swipes for last reply**, pick **1–10** extra swipes and select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
 
+![Wand menu dialog for adding swipes to the last saved reply](last-reply.png)
+
 The count is the number of additional choices. If the reply already has two choices, adding three gives you five. The batch uses one queue slot and shows progress such as **Swipe 2 of 3**. When it finishes, use SillyTavern’s native arrows or swipe counter. The previously selected reply stays selected.
 
 SillyTavern builds a swipe prompt without the final assistant reply. The server submits that same prompt once per choice. When a fixed seed is configured, the queue offsets it by the existing choice count and the index of the new choice. A model can still produce identical responses.
@@ -59,9 +61,11 @@ Completed replies are saved in their original chats, including those you haven�
 
 **Mark all read** appears beside **Clear history** when you have unread replies. It marks the current unread entries as read across your devices. Later replies stay unread. Use **×** to dismiss a single history entry. Both actions keep the saved conversation intact.
 
-**Queue complete** means no messages are waiting, generating, saving or awaiting review. **Clear history** removes saved entries, unread markers and cancelled drafts from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items.
+**Queue complete** appears when at least one saved reply is in History, the queue is unpaused and no jobs are pending or need attention. **Clear history** removes saved entries, unread markers and cancelled drafts from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items.
 
-![Compact queue history with saved and unread indicators](history.png)
+| History on desktop | Clear history tooltip on mobile |
+| --- | --- |
+| ![Two unread replies have blue dots and the read reply has no badge](history.png) | ![The info icon explains that replies are saved and clearing history keeps chats intact](mobile-info.png) |
 
 ### Editing and reordering
 
@@ -103,7 +107,7 @@ A waiting job contains the model prompt and request settings. Failed jobs keep t
 
 ## Compatibility
 
-Tested on SillyTavern 1.19.1 on native Node.js and in a single Docker container with server plugins and native chat integrity checks enabled. Requires Node.js with built-in SQLite support (22.13+ on the Node 22 line, 24 or 26). There are no runtime npm dependencies. The server adapter checks for SillyTavern 1.19.x and wraps its native chat save handler in memory. Review that integration before upgrading. No SillyTavern source files are changed.
+Tested on SillyTavern 1.19.1 on native Node.js and in a single Docker container with server plugins and native chat integrity checks enabled. Requires Node.js with built-in SQLite support (22.13+ on the Node 22 line, 24 or 26). There are no runtime npm dependencies. The server plugin checks for SillyTavern 1.19.x and wraps its native chat save handler in memory. Review that integration before upgrading. No SillyTavern source files are changed.
 
 This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on SillyTavern’s local IPv4 port and custom OpenAI-compatible HTTP endpoints on `host.docker.internal`, `127.0.0.1` or `localhost`. The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
 
