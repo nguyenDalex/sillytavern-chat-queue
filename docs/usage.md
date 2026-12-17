@@ -12,6 +12,22 @@
 
 **Pause** lets the current request finish. **Resume** starts the next request. You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
 
+### Adding swipes
+
+Open a saved one-to-one conversation ending with a character’s plain text reply. Open the numbered circle, choose **1–10** under **Last reply**, then select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
+
+The count is the number of additional choices. If the reply already has two choices, adding three gives you five. The batch uses one queue slot and shows progress such as **Swipe 2 of 3**. When it finishes, use SillyTavern’s native arrows or swipe counter. The previously selected reply stays selected.
+
+SillyTavern builds a swipe prompt without the final assistant reply. The server submits that same prompt once per choice. When a fixed seed is configured, the queue offsets it by the existing choice count and the index of the new choice. A model can still produce identical responses.
+
+Each finished choice is checkpointed in the queue. The server appends the batch to the chat in one verified save. **Pause** takes effect between generations. **Stop** discards the in-flight response and saves any finished choices. **Retry generation** resumes unfinished work. If the conversation changes, the details view lets you copy any retained alternatives.
+
+### Time estimates
+
+The header estimates the time remaining for the queue. Each row estimates when that job will finish, including earlier jobs and all remaining swipes. Estimates use the median duration of up to 12 recent successful calls for this account and model. On upgrade, the queue can use saved history until the first new measurement.
+
+**Learning model speed** means there are no samples yet. **Taking longer than usual** appears when the current generation passes its estimate. Pauses and edit holds suspend forecasts for the affected jobs. Reply length, model loading and other workloads can change the actual time.
+
 ### Reading replies
 
 A **blue dot** on the circle means you have unread replies. The number inside the circle always counts pending work. Open the menu to see how many replies are unread. Opening the menu leaves them unread.
@@ -52,6 +68,8 @@ Use the queue pencil to change a pending prompt. Avoid editing saved messages, r
 
 ### Storage and access
 
+Clearing history keeps timing samples for estimates. The timings table stores the account identifier, model name and recent durations in milliseconds. It contains no prompts or generated text.
+
 The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers are held in memory. The queue database is under `data/_chat-queue/jobs.sqlite` in the Docker host layout. It contains private chat text in plaintext. The directory and file use owner-only permissions. Protect the data volume and its backups as you would the original chats.
 
 A waiting job contains the model prompt and request settings. Failed jobs keep their request for retry. A pending save keeps the finished reply. After a successful save, the queue drops the full prompt and reply, keeping a short message preview and status. Cancelled entries keep the original message until cleared. SillyTavern's own logs and backups follow its normal configuration.
@@ -62,4 +80,4 @@ Tested on SillyTavern 1.19.1 in a single Docker container with server plugins an
 
 This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on the container's local SillyTavern port and custom OpenAI-compatible HTTP endpoints on `host.docker.internal`, `127.0.0.1` or `localhost`. The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
 
-Use foreground generation for groups, attachments, commands, tools, alternate replies, custom headers, proxies or custom prompt transformations. Dry runs skip extension generation interceptors. Background replies do not run browser-only output filters, post-generation macros or message-received automations. Keep other background-generation extensions disabled to avoid competing behavior.
+Use foreground generation for groups, attachments, commands, tools, custom headers, proxies or custom prompt transformations. Dry runs skip extension generation interceptors. Background replies do not run browser-only output filters, post-generation macros or message-received automations. Keep other background-generation extensions disabled to avoid competing behavior.

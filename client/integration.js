@@ -21,7 +21,7 @@ export function supportsQueue(c = context()) {
 const view = (c) => ({
     integrity: c.chatMetadata.integrity,
     history: c.chat.map((m) => [m.is_user, m.name, m.mes, m.swipe_id ?? null]),
-    swipes: c.chat.at(-1)?.swipes ?? [c.chat.at(-1)?.mes],
+    swipes: c.chat.at(-1)?.swipes?.slice() ?? [c.chat.at(-1)?.mes],
 });
 export function swipeTarget() {
     const c = context();

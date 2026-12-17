@@ -45,6 +45,7 @@ test('elapsed time, partial streams and truncated replies have distinct progress
     assert.equal(status({ ...job, bytes: 8 }, 5000), '0m 03s · Receiving');
     assert.equal(status({ ...job, chars: 81 }, 67000), '1m 05s · 81 characters');
     assert.equal(status({ ...job, state: 'completed', ended: 67000, finish: 'length' }), 'Token limit · 1m 05s');
+    assert.equal(status({ ...job, state: 'completed', elapsedMs: 950 }), '<1s');
 });
 
 test('only the loaded assistant reply for this chat counts as read', () => {

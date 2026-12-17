@@ -8,6 +8,8 @@ Queue a message in one character chat, switch to another and queue the next. Onc
 
 - Press **Enter** or choose **Queue**. Each job remembers the selected model and local connection.
 - Open the numbered circle to track progress, jump to a chat or see unread replies.
+- Choose **Add swipes** to generate 1–10 alternatives for the latest saved reply. Use SillyTavern’s arrows to browse them.
+- See [estimated time remaining](docs/usage.md#time-estimates) for each item and the whole queue.
 - Pause, edit, cancel or reorder waiting messages with touch, a mouse or arrow buttons.
 - Review an unsaved answer if the chat changes while a reply is running.
 
@@ -22,7 +24,7 @@ Queue a message in one character chat, switch to another and queue the next. Onc
 | Model | A saved **Custom Chat Completion** connection to a local OpenAI-compatible HTTP server reachable from SillyTavern. |
 | Chats | Saved one-to-one text chats. One pending request per chat, up to 20 active per account. |
 
-The server adapter checks the SillyTavern version and wraps the native chat save handler in memory. Use the native Send button for groups, files, slash commands, tools and swipes. See [connection and generation limits](docs/usage.md#compatibility) before installing.
+The server adapter checks the SillyTavern version and wraps the native chat save handler in memory. Use the native Send button for groups, files, slash commands and tools. See [connection and generation limits](docs/usage.md#compatibility) before installing.
 
 ## Install with Docker Compose
 

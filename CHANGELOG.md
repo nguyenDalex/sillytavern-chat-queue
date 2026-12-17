@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Queue 1–10 new native swipes on a saved character reply and keep the current selection.
+- Pause between choices, stop and keep completed swipes, or retry unfinished work after a failure.
+- Show estimated time to completion for queued items and the whole queue using per-account model timings.
+
 ## 1.2.1
 
 - Separated SQLite persistence from scheduling, model generation and verified chat saves.

@@ -66,11 +66,11 @@ export function status(job, now = Date.now()) {
               : 'Waiting for model';
         return [duration(now - (job.stepStarted ?? job.started)), amount, eta].filter(Boolean).join(' · ');
     }
-    if (job.state === 'completed')
-        return (
-            (['length', 'max_tokens'].includes(job.finish) ? 'Token limit · ' : '') +
-            duration(job.elapsedMs ?? job.ended - job.started)
-        );
+    if (job.state === 'completed') {
+        const elapsed = job.elapsedMs ?? job.ended - job.started;
+        const prefix = ['length', 'max_tokens'].includes(job.finish) ? 'Token limit · ' : '';
+        return prefix + (elapsed >= 0 && elapsed < 1000 ? '<1s' : duration(elapsed));
+    }
     if (job.state === 'waiting') return ['Position ' + job.position, eta].filter(Boolean).join(' · ');
     return '';
 }
