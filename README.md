@@ -4,11 +4,20 @@ Queue messages across character chats, close your browser and come back to saved
 
 **Keep SillyTavern, your local model server and the host computer running.** Once the queue accepts a message, you can close every browser tab.
 
-[Install](#install) · [Requirements](#requirements) · [User guide](docs/usage.md) · [Troubleshooting](docs/usage.md#queue-diagnostics) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Privacy](#where-your-chats-go) · [Requirements](#requirements) · [User guide](docs/usage.md) · [Troubleshooting](docs/usage.md#queue-diagnostics) · [Changelog](CHANGELOG.md)
 
 ![Choose three extra swipes, queue three chats, close the browser and return to four choices in the first chat](docs/demo.gif)
 
 [Desktop queue](docs/queue.png) · [Mobile queue](docs/mobile.png) · [Paused queue](docs/paused.png) · [History](docs/history.png) · [Clear history tooltip](docs/mobile-info.png)
+
+## Where your chats go
+
+**Chat Queue runs inside your own SillyTavern server.** It sends no chat content to GitHub or the developer and collects no analytics. You choose when to update from GitHub.
+
+When you queue a message, the plugin stores the prompt and chat context on your server so it can continue after you close the browser. It asks SillyTavern to generate through your saved local model connection, checks that the chat still matches, and saves the reply and any swipes in the original chat.
+
+- **On your server** — The queue database stores pending prompts and unsaved replies in plain text. After a successful save, the queue drops the full prompt and reply and keeps a short preview and job details. Failed jobs and cancelled drafts can retain text. [See what is stored and how to clear it](docs/usage.md#storage-and-access).
+- **At the model** — Your configured model service receives the prompt. If that service forwards requests to a cloud provider, the provider can receive it too. Check your model service’s settings if you need local-only processing.
 
 ## Using the queue
 

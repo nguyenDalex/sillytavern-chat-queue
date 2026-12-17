@@ -107,7 +107,7 @@ Use the queue pencil to change a pending prompt. Avoid editing saved messages, r
 
 ### Storage and access
 
-Clearing history keeps timing samples for estimates. The timings table stores the account identifier, model name and recent durations in milliseconds. It contains no prompts or generated text.
+**Clear history** removes completed entries and cancelled drafts from the queue. It preserves saved chats and pending jobs. To remove a failed job or a reply awaiting review, open the queue, save any text you need, then dismiss the item. Clearing history keeps timing samples for estimates. The timings table stores the account identifier, model name and recent durations in milliseconds. It contains no prompts or generated text.
 
 The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers are held in memory. By default, the queue database is at `data/_chat-queue/jobs.sqlite`. It contains private chat text in plaintext. The directory and file use owner-only permissions. Protect the data volume and its backups as you would the original chats.
 

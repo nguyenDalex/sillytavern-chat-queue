@@ -116,7 +116,12 @@ export function showSetup() {
     }
     verify.onclick = () => check(true);
     steps.hidden = true;
-    dialog.append(header, installed, steps, status, actions);
+    const privacy = el(
+        'div',
+        'cq-diag-note',
+        'Your SillyTavern server stores queued prompts and saves replies. Your model receives the prompt. Chat Queue sends no chats to GitHub or the developer.'
+    );
+    dialog.append(header, installed, privacy, steps, status, actions);
     dialog.onclose = () => {
         clearTimeout(timer);
         dialog.remove();
