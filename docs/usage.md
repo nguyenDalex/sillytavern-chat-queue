@@ -1,0 +1,65 @@
+# Using Chat Queue
+
+[Installation and requirements](../README.md#install-with-docker-compose)
+
+## Use the queue
+
+1. Refresh SillyTavern after installation. Open an existing one-to-one chat with a local **Custom Chat Completion** model selected.
+2. Type a message. Press **Enter** or choose **Queue** beside the composer. **Shift+Enter** inserts a new line. For an immediate foreground reply, use SillyTavern's own Send button with the model connected.
+3. Wait for the preview above the composer to say **Queued** or **Generating** before closing the browser. The preview leaves the conversation visible. The chat file receives your message and the reply together when the reply finishes.
+4. Select the **numbered circle** at the end of the top bar to open the dropdown. The count includes waiting, generating and saving items. A moving ring indicates work in progress. An orange dot indicates a problem.
+5. Click any row to open its original chat, including a waiting chat or a saved result. Clear or queue any unsent draft before switching. A strip above the composer shows progress for the current chat.
+
+**Pause** lets the current request finish. **Resume** starts the next request. You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
+
+### Reading replies
+
+A **blue dot** on the circle means you have unread replies. The number inside the circle always counts pending work. Open the menu to see how many replies are unread. Opening the menu leaves them unread.
+
+A reply is marked read when its saved message is loaded in the active, visible chat or when you select the checkmark beside the reply. Read status is stored per SillyTavern account and shared across devices. Existing history from earlier versions starts as read.
+
+**Queue complete** means no messages are waiting, generating, saving or awaiting review. **Clear history** removes saved entries, unread markers and cancelled drafts from this list. All chats and saved messages stay intact. The history holds up to 20 completed or cancelled items.
+
+### Editing and reordering
+
+- Use the **pencil** on a waiting message to edit it without leaving your current chat. **Save changes** or Ctrl/Cmd+Enter updates the queued text. **Cancel** keeps the original. The queue holds the message at its position while the editor is connected. Earlier messages can finish. Closing the browser without saving allows the original message to run once the hold expires, up to 90 seconds after the last renewal. A server restart also releases the hold.
+- Changes use the original model, connection and prompt context. The edited text is literal. To rebuild context, expand macros or apply new instructions or settings, cancel the item and queue a new one. If the original prompt has no clearly identifiable user turn, the editor leaves it unchanged.
+- When at least two messages are waiting, drag the **six-dot grip** onto another waiting row, or use the up and down arrows. On touchscreens, swipe elsewhere in the list to scroll. If the order changes during a drag, check the current list before trying again. Running or saving messages stay in place.
+
+### Keyboard and mobile
+
+**Queue with Enter** is on by default for plain text in eligible chats. Switch it off at the bottom of the queue menu to use SillyTavern's own Enter setting on that browser. The extension leaves commands, attachments, other connection types and modified shortcuts such as **Alt+Enter** (Continue) and **Ctrl+Enter** to SillyTavern. A second queue attempt in a busy chat leaves the unsent draft in the composer.
+
+On a phone, tap the numbered circle to manage the queue. On the narrowest screens the stack icon beside the composer is the Queue button. The mobile keyboard's Send or Return key can queue a message. For a multiline draft on a keyboard without Shift+Enter, switch off **Queue with Enter** and use the on-screen Queue button. The phone needs access to the same SillyTavern server. Your computer's localhost address only works on the computer itself.
+
+One message can be waiting, generating or saving per chat. Two separate chats for the same character count separately. Each user can have up to 20 active items and 40 unresolved items. Retrying an existing item reuses its unresolved slot. A request can run for up to three hours, subject to the model and connection timeouts.
+
+## What gets saved
+
+The client builds a prompt with SillyTavern's dry run, captures the selected model, saved local endpoint and supported request options, then waits for the server to accept the job before clearing the composer. SillyTavern supplies model credentials at execution time. Switching models after enqueueing leaves existing requests unchanged.
+
+The server checks the current user's saved history and hashes the full chat file. It checks again before generation and before writing. It waits for native chat saves already in progress, then writes both messages using SillyTavern's atomic chat writer and backup mechanism. Both messages carry the job ID. The server changes the chat integrity ID to protect against a stale tab, then reads the file back to verify the pair.
+
+Use the queue pencil to change a pending prompt. Avoid editing saved messages, renaming or continuing a chat that has pending work. If another tab offers to force an overwrite, reopen the chat and inspect the saved version first. Explicit forced overwrites, external edits during the write, and multiple SillyTavern processes sharing a data directory are outside the protection of the save handler.
+
+### Recovery
+
+- **Needs review** means a generated reply could not be safely committed. Use the document icon to read or copy the message and reply. **Retry save** rechecks the original file without generating again. If the chat changed, review the text and apply it manually or start a new request. Dismiss the entry when you are done.
+- **Failed** means the request could not start or finish. Check the connection and original conversation. Retry uses the captured request. To use a different model or changed chat, copy the message and queue it again.
+- **Interrupted** means the server restarted during generation. Retry explicitly to avoid sending the same work twice.
+- **Server restart** keeps the waiting list and pause state. Waiting jobs can resume once the user reconnects to SillyTavern. Completed replies awaiting a save recover automatically. A repeated save checks the job ID to avoid duplicate turns.
+- **Token limit** flags a saved reply that reached the selected model's output limit. A disconnected stream with no completion signal is rejected.
+
+### Storage and access
+
+The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers are held in memory. The queue database is under `data/_chat-queue/jobs.sqlite` in the Docker host layout. It contains private chat text in plaintext. The directory and file use owner-only permissions. Protect the data volume and its backups as you would the original chats.
+
+A waiting job contains the model prompt and request settings. Failed jobs keep their request for retry. A pending save keeps the finished reply. After a successful save, the queue drops the full prompt and reply, keeping a short message preview and status. Cancelled entries keep the original message until cleared. SillyTavern's own logs and backups follow its normal configuration.
+
+## Compatibility
+
+Tested on SillyTavern 1.19.1 in a single Docker container with server plugins and native chat integrity checks enabled. Requires Node.js with built-in SQLite support (22.13+ on the Node 22 line, 24 or 26). There are no runtime npm dependencies. The server adapter checks for SillyTavern 1.19.x and wraps its native chat save handler in memory. Review that integration before upgrading. No SillyTavern source files are changed.
+
+This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on the container's local SillyTavern port and custom OpenAI-compatible HTTP endpoints on `host.docker.internal`, `127.0.0.1` or `localhost`. The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
+
+Use foreground generation for groups, attachments, commands, tools, alternate replies, custom headers, proxies or custom prompt transformations. Dry runs skip extension generation interceptors. Background replies do not run browser-only output filters, post-generation macros or message-received automations. Keep other background-generation extensions disabled to avoid competing behavior.

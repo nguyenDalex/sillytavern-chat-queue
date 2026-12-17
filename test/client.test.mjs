@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { describeQueue, loadedReplyIds, status } from '../client/state.js';
+import { capturePrompt } from '../client/prompt.js';
+
+const current = { avatar: 'a.png', chat: 'One' };
+const saved = { ...current, id: 'saved', state: 'completed', unread: true };
+
+test('badge, waiting positions and the composer use the same immutable queue snapshot', () => {
+    const jobs = [
+        { id: 'generating', state: 'running', chat: 'One', avatar: 'b.png' },
+        { id: 'next', state: 'waiting', chat: 'Two', avatar: 'a.png' },
+        { ...current, id: 'mine', state: 'waiting' },
+        { id: 'failed', state: 'failed', error: 'Retry' },
+        saved,
+        { id: 'cancelled', state: 'cancelled' },
+    ].map((job) => Object.freeze(job));
+    const snapshot = { jobs: Object.freeze(jobs), paused: false };
+    const view = describeQueue(snapshot, current);
+    assert.equal(view.live.length, 3);
+    assert.equal(view.mine.id, 'mine');
+    assert.equal(status(view.mine), 'Position 2');
+    assert.equal(view.summary, '1 active · 2 waiting · 1 to review · 1 unread');
+    assert.equal(view.history.length, 2);
+    assert.equal(jobs[2].position, undefined);
+    assert.equal(describeQueue(snapshot, null).mine, undefined);
+});
+
+test('the queue only reports completion after saving and resolving any errors', () => {
+    const done = { jobs: [saved], paused: false };
+    assert.equal(describeQueue(done).summary, 'Queue complete · 1 unread');
+    assert.equal(describeQueue({ ...done, paused: true }).complete, false);
+    assert.equal(describeQueue(done, null, true).summary, 'Server unavailable');
+    assert.equal(describeQueue(done, null, true).complete, false);
+    assert.equal(describeQueue({ jobs: [saved, { state: 'saving' }] }).complete, false);
+    assert.equal(describeQueue({ jobs: [saved, { state: 'review', error: 'Changed' }] }).complete, false);
+    assert.equal(describeQueue({ jobs: [{ state: 'cancelled' }] }).summary, 'No pending messages');
+    assert.equal(describeQueue({ jobs: [{ ...saved, unread: false }] }).summary, 'Queue complete · 1 saved');
+});
+
+test('elapsed time, partial streams and truncated replies have distinct progress labels', () => {
+    const job = { state: 'running', started: 2000 };
+    assert.equal(status(job, 1000), '0m 00s · Waiting for model');
+    assert.equal(status({ ...job, bytes: 8 }, 5000), '0m 03s · Receiving');
+    assert.equal(status({ ...job, chars: 81 }, 67000), '1m 05s · 81 characters');
+    assert.equal(status({ ...job, state: 'completed', ended: 67000, finish: 'length' }), 'Token limit · 1m 05s');
+});
+
+test('only the loaded assistant reply for this chat counts as read', () => {
+    const jobs = [
+        saved,
+        { ...saved, id: 'other', avatar: 'b.png' },
+        { ...saved, id: 'old', chat: 'Two' },
+        { ...saved, id: 'read', unread: false },
+    ];
+    const replies = jobs.map(({ id }) => ({ is_user: false, extra: { chat_queue: { id } } }));
+    const stale = [{ ...replies[0], is_user: true }, ...replies.slice(1)];
+    assert.deepEqual(loadedReplyIds(jobs, current, stale), []);
+    assert.deepEqual(loadedReplyIds(jobs, null, replies), []);
+    assert.deepEqual(loadedReplyIds(jobs, current, replies), ['saved']);
+});
+
+function dryRun(generate) {
+    return {
+        chat: [{ mes: 'Hello {{user}}' }],
+        eventSource: new EventEmitter(),
+        eventTypes: { GENERATE_AFTER_DATA: 'prompt' },
+        generate,
+    };
+}
+
+test('dry runs isolate greeting expansion and ignore unrelated generation events', async () => {
+    const draft = { mes: 'Hello', extra: { cq_draft: 'draft' } };
+    const prompt = [{ role: 'user', content: 'Hello' }];
+    const context = dryRun(async function (type, options, dry) {
+        assert.equal(type, 'normal');
+        assert.equal(dry, true);
+        assert.equal(this.chat.at(-1), draft);
+        this.chat[0].mes = 'Hello Alice';
+        this.eventSource.emit('prompt', { prompt }, true);
+        this.eventSource.emit('prompt', { prompt: [] }, false);
+    });
+    const greeting = context.chat[0];
+    assert.equal(await capturePrompt(context, draft), prompt);
+    assert.equal(context.chat[0], greeting);
+    assert.deepEqual(context.chat, [{ mes: 'Hello {{user}}' }]);
+    assert.equal(context.eventSource.listenerCount('prompt'), 0);
+});
+
+test('failed dry runs remove their draft and listener without touching a replacement chat', async () => {
+    const replacement = [{ mes: 'Another chat' }];
+    const context = dryRun(async function () {
+        this.chat[0].mes = 'Expanded';
+        this.chat = replacement;
+        throw new Error('generation failed');
+    });
+    const original = context.chat;
+    await assert.rejects(capturePrompt(context, { mes: 'Draft' }), /generation failed/);
+    assert.equal(context.eventSource.listenerCount('prompt'), 0);
+    assert.deepEqual(original, [{ mes: 'Hello {{user}}' }]);
+    assert.equal(context.chat, replacement);
+    assert.deepEqual(replacement, [{ mes: 'Another chat' }]);
+});

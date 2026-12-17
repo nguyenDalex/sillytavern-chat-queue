@@ -1,0 +1,12 @@
+{
+    "display_name": "Chat Queue",
+    "loading_order": 20,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "nguyenDalex",
+    "version": "1.2.1",
+    "minimum_client_version": "1.19.0",
+    "auto_update": false
+}

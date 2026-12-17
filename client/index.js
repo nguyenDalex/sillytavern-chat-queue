@@ -1,0 +1,139 @@
+import { editMessage, review } from './dialogs.js';
+import { active, composer, context, enqueue, openChat, request, syncCurrent } from './integration.js';
+import { createPanel } from './panel.js';
+import { describeQueue, loadedReplyIds, pending } from './state.js';
+
+const POLL_MS = { active: 1200, idle: 6500, hidden: 20000 };
+
+function start() {
+    if (document.getElementById('cq-badge')) return;
+    let snapshot = { jobs: [], paused: false };
+    let offline = false;
+    let busy = false;
+    let checking = false;
+    let revision = 0;
+    let timer;
+
+    const panel = createPanel({
+        refresh,
+        submit,
+        action,
+        open: (job) =>
+            perform(async () => {
+                await openChat(job);
+                panel.close();
+                await acknowledge(revision, true);
+            }),
+        read: (job) => perform(async () => accept(await request('read', { ids: [job.id] }))),
+        edit: (job) => perform(() => editMessage(job, { perform, accept })),
+        review: (job) => perform(() => review(job)),
+    });
+
+    const view = () => describeQueue(snapshot, active(), offline);
+    const render = () => panel.render(view(), busy);
+
+    function accept(next) {
+        snapshot = next;
+        offline = false;
+    }
+
+    // User actions take precedence over in-flight list and read responses.
+    async function perform(operation) {
+        if (busy) return;
+        busy = true;
+        revision++;
+        panel.clearFeedback();
+        try {
+            await operation();
+        } catch (error) {
+            panel.warn(error);
+        } finally {
+            busy = false;
+            render();
+            schedule();
+        }
+    }
+
+    function action(action, id, options = {}) {
+        return perform(async () => {
+            accept(await request('action', { action, id, ...options }));
+            await syncCurrent(snapshot.jobs);
+        });
+    }
+
+    function submit() {
+        if (busy) return;
+        if (view().mine) {
+            panel.warn(new Error('This chat already has a queued message. Your draft is still here.'));
+            return;
+        }
+        if (offline) {
+            panel.warn(new Error('The queue is offline. Your draft is still here.'));
+            refresh();
+            return;
+        }
+        if (!composer().value.trim()) {
+            composer().focus();
+            return;
+        }
+        return perform(async () => {
+            accept(await enqueue());
+            panel.reset();
+        });
+    }
+
+    async function acknowledge(expected, explicit = false) {
+        if (expected !== revision || document.hidden || document.querySelector('dialog[open]')) return;
+        if (!explicit && (!document.hasFocus() || panel.isOpen())) return;
+        const ids = loadedReplyIds(snapshot.jobs, active(), context().chat);
+        if (!ids.length) return;
+        const next = await request('read', { ids });
+        if (expected === revision) {
+            accept(next);
+            render();
+        }
+    }
+
+    function schedule() {
+        clearTimeout(timer);
+        const watching = panel.isOpen() || snapshot.jobs.some(pending);
+        timer = setTimeout(refresh, document.hidden ? POLL_MS.hidden : watching ? POLL_MS.active : POLL_MS.idle);
+    }
+
+    async function refresh() {
+        if (checking || busy) return;
+        checking = true;
+        const expected = revision;
+        try {
+            const next = await request('list').catch(() => null);
+            if (expected !== revision) return;
+            if (!next) {
+                offline = true;
+                render();
+                return;
+            }
+            accept(next);
+            render();
+            await syncCurrent(snapshot.jobs).catch(panel.warn);
+            await acknowledge(expected).catch(panel.warn);
+        } finally {
+            checking = false;
+            schedule();
+        }
+    }
+
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refresh();
+    });
+    const { eventSource, eventTypes } = context();
+    eventSource.on(eventTypes.CHAT_CHANGED, () => {
+        panel.updateShortcut();
+        render();
+        setTimeout(refresh, 250);
+    });
+    render();
+    refresh();
+}
+
+jQuery(start);

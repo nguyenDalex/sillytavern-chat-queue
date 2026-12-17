@@ -1,0 +1,427 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Queue } from '../server/queue.mjs';
+import { parseReply, capture } from '../server/model.mjs';
+
+const job = (id) => ({ id, owner: 'alice', chat: id, avatar: 'A.png', message: 'hello', payload: { id } });
+const result = { reply: 'ok', finish: 'stop' };
+const editable = (id) => ({
+    ...job(id),
+    payload: {
+        type: 'normal',
+        chat_completion_source: 'custom',
+        custom_url: 'http://localhost:1234/v1',
+        model: 'original',
+        messages: [
+            { role: 'user', content: 'hello' },
+            { role: 'assistant', content: 'hello' },
+            { role: 'user', content: 'Name: hello' },
+            { role: 'system', content: 'hello' },
+        ],
+    },
+});
+function fixture(t, services) {
+    const file = mkdtempSync(join(tmpdir(), 'queue-'));
+    const open = () =>
+        new Queue(join(file, 'test.sqlite'), {
+            check() {},
+            save() {
+                return 'new';
+            },
+            ...services,
+        });
+    const q = open();
+    t.after(async () => {
+        if (!q.closed) await q.close();
+        rmSync(file, { recursive: true, force: true });
+    });
+    q.connect('alice', {});
+    return { q, open };
+}
+
+test('paused jobs survive restart, respect owner and ordering, and run serially', async (t) => {
+    const ran = [];
+    let pending = 0;
+    const { q, open } = fixture(t, {
+        async generate(p) {
+            assert.equal(++pending, 1);
+            await new Promise((r) => setImmediate(r));
+            ran.push(p.id);
+            pending--;
+            return result;
+        },
+    });
+    q.action('alice', null, 'pause');
+    q.add(job('a'));
+    q.add(job('b'));
+    q.add(job('c'));
+    q.add(job('a'));
+    assert.throws(() => q.add({ ...job('other'), chat: 'a' }), /already/);
+    assert.throws(() => q.get('bob', 'a'), /unavailable/);
+    q.action('alice', 'b', 'up');
+    q.action('alice', 'c', 'cancel');
+    await q.close();
+    const next = open();
+    next.connect('alice', {});
+    await next.work;
+    assert.deepEqual(ran, []);
+    next.action('alice', null, 'resume');
+    await next.work;
+    assert.deepEqual(ran, ['b', 'a']);
+    assert.equal(next.get('alice', 'b').state, 'completed');
+    await next.close();
+});
+
+test('editor holds its place, edits only the selected user turn and rejects other editors', async (t) => {
+    const prompts = [];
+    const { q } = fixture(t, {
+        generate(payload) {
+            prompts.push(payload);
+            return result;
+        },
+    });
+    q.add(editable('a'));
+    q.add(editable('b'));
+    const start = { action: 'begin', id: 'a' };
+    const { token, message } = q.edit('alice', start);
+    assert.equal(message, 'hello');
+    await q.work;
+    assert.equal(prompts.length, 0);
+    assert.equal(q.list('alice').jobs[0].editing, true);
+    assert.throws(() => q.edit('alice', start), /already/);
+    const save = { id: 'a', token, action: 'save', message: 'edited $& 🌊' };
+    assert.throws(() => q.edit('bob', save), /unavailable/);
+    assert.throws(() => q.edit('alice', { ...save, token: 'bad' }), /expired/);
+    assert.throws(() => q.edit('alice', { ...save, message: ' /do' }), /plain text/);
+    assert.equal(q.get('alice', 'a').message, 'hello');
+    q.edit('alice', { ...save, action: 'renew' });
+    q.edit('alice', save);
+    assert.throws(() => q.edit('alice', save), /expired/);
+    await q.work;
+    assert.equal(prompts.length, 2);
+    assert.equal(prompts[0].model, 'original');
+    assert.equal(prompts[0].custom_url, 'http://localhost:1234/v1');
+    assert.deepEqual(
+        prompts[0].messages.map((m) => m.content),
+        ['hello', 'hello', 'Name: edited $& 🌊', 'hello']
+    );
+    assert.equal(q.get('alice', 'a').message, save.message);
+    assert.throws(() => q.edit('alice', start), /waiting/);
+});
+
+test('stale chat, discarded editor and cancelled job never apply draft changes', async (t) => {
+    let stale = false;
+    const { q } = fixture(t, {
+        check() {
+            if (stale) throw new Error('changed');
+        },
+    });
+    q.action('alice', null, 'pause');
+    q.add(editable('a'));
+    const begin = { action: 'begin', id: 'a' };
+    const { token } = q.edit('alice', begin);
+    const save = { id: 'a', token, action: 'save', message: 'new' };
+    stale = true;
+    assert.throws(() => q.edit('alice', save), /changed/);
+    q.edit('alice', { ...save, action: 'discard' });
+    assert.equal(q.get('alice', 'a').message, 'hello');
+    q.edit('alice', begin);
+    q.action('alice', 'a', 'cancel');
+    assert.equal(q.editors.size, 0);
+    assert.throws(() => q.edit('alice', save), /waiting/);
+});
+
+test('abandoned edits release the original message and reject late saves', async (t) => {
+    const ran = [];
+    const { q } = fixture(t, {
+        generate(payload) {
+            ran.push(payload.messages[2].content);
+            return result;
+        },
+    });
+    q.add(editable('a'));
+    const { token } = q.edit('alice', { action: 'begin', id: 'a' });
+    await q.work;
+    assert.deepEqual(ran, []);
+    // Invoke the same release path used by the server's expiry timer.
+    q.release('a');
+    assert.throws(() => q.edit('alice', { action: 'save', id: 'a', message: 'late', token }), /expired/);
+    await q.work;
+    assert.deepEqual(ran, ['Name: hello']);
+});
+
+test('the editor does not mutate a different turn when the queued text cannot be located', async (t) => {
+    const { q } = fixture(t);
+    q.action('alice', null, 'pause');
+    const changed = editable('a');
+    changed.payload.messages[2].content = 'a separate request';
+    q.add(changed);
+    assert.throws(() => q.edit('alice', { id: 'a', action: 'begin' }), /unambiguous/);
+    assert.equal(q.editors.size, 0);
+    assert.deepEqual(q.get('alice', 'a').payload, changed.payload);
+});
+
+test('unread is durable, owner scoped and set only for newly saved replies', async (t) => {
+    const { q, open } = fixture(t, { generate: () => result });
+    q.add(job('a'));
+    q.add(job('b'));
+    q.add(job('c'));
+    q.action('alice', 'c', 'cancel');
+    await q.work;
+    assert.deepEqual(
+        q
+            .list('alice')
+            .jobs.filter((j) => j.unread)
+            .map((j) => j.id)
+            .sort(),
+        ['a', 'b']
+    );
+    q.markRead('bob', ['a']);
+    assert.equal(q.get('alice', 'a').unread, true);
+    q.markRead('alice', ['b', 'b']);
+    await q.close();
+    const next = open();
+    assert.deepEqual(
+        next
+            .list('alice')
+            .jobs.filter((j) => j.unread)
+            .map((j) => j.id),
+        ['a']
+    );
+    await next.close();
+});
+
+test('a single drag persists across restart and rejects stale or foreign orders', async (t) => {
+    const { q, open } = fixture(t, { generate: () => result });
+    q.action('alice', null, 'pause');
+    for (const id of ['a', 'b', 'c', 'd']) q.add(job(id));
+    q.add({ ...job('private'), owner: 'bob' });
+    const move = { order: ['a', 'b', 'c', 'd'], target: 'd' };
+    assert.throws(() => q.action('alice', 'a', 'move', { ...move, target: 'private' }), /changed/);
+    q.action('alice', 'a', 'move', move);
+    assert.throws(() => q.action('alice', 'b', 'move', move), /changed/);
+    q.action('alice', 'd', 'move', { order: ['b', 'c', 'd', 'a'], target: 'b' });
+    await q.close();
+    const next = open();
+    assert.deepEqual(
+        next.list('alice').jobs.map((j) => j.id),
+        ['d', 'b', 'c', 'a']
+    );
+    await next.close();
+});
+
+test('failed chat save retains the reply and retry never regenerates', async (t) => {
+    let runs = 0,
+        saves = 0;
+    const { q } = fixture(t, {
+        generate() {
+            runs++;
+            return result;
+        },
+        save() {
+            if (!saves++) throw new Error('disk busy');
+            return 'new';
+        },
+    });
+    q.add(job('a'));
+    await q.work;
+    assert.equal(q.get('alice', 'a').state, 'review');
+    assert.equal(q.get('alice', 'a').reply, 'ok');
+    q.action('alice', 'a', 'retry');
+    await q.work;
+    assert.equal(q.get('alice', 'a').state, 'completed');
+    assert.equal(runs, 1);
+});
+
+test('a stopped job cannot save late output and a restart flags unfinished work', async (t) => {
+    let saves = 0;
+    const { q, open } = fixture(t, {
+        generate(p, _, signal) {
+            return new Promise((resolve) => signal.addEventListener('abort', () => resolve(result)));
+        },
+        save() {
+            saves++;
+        },
+    });
+    q.add(job('stop'));
+    q.add(job('interrupted'));
+    await new Promise((r) => setImmediate(r));
+    q.action('alice', 'stop', 'cancel');
+    await new Promise((r) => setImmediate(r));
+    await q.close();
+    const next = open();
+    assert.equal(next.get('alice', 'stop').state, 'cancelled');
+    assert.equal(next.get('alice', 'interrupted').state, 'interrupted');
+    assert.equal(saves, 0);
+    await next.close();
+});
+
+test('handles split UTF-8 streaming chunks and refuses a disconnected partial reply', async () => {
+    const source = 'data: {"choices":[{"delta":{"content":"hello 🌙"}}]}\r\n\n';
+    const end = 'data: {"choices":[{"finish_reason":"length"}]}\n\ndata: [DONE]\n';
+    const chunks = new ReadableStream({
+        start(c) {
+            for (const b of Buffer.from(source + end)) c.enqueue(Uint8Array.of(b));
+            c.close();
+        },
+    });
+    const response = await parseReply(new Response(chunks), true, () => {});
+    assert.equal(response.reply, 'hello 🌙');
+    assert.equal(response.finish, 'length');
+    await assert.rejects(
+        parseReply(new Response(source), true, () => {}),
+        /did not finish/
+    );
+});
+
+test('connection and header changes cannot redirect a captured local request', () => {
+    const url = 'http://host.docker.internal:8080/v1';
+    const data = {
+        type: 'normal',
+        chat_completion_source: 'custom',
+        custom_url: url,
+        model: 'test',
+        messages: [{ role: 'user', content: 'test' }],
+        custom_include_body: 'reasoning_effort: none',
+    };
+    assert.equal(capture(data, url).model, 'test');
+    assert.throws(() => capture({ ...data, custom_url: 'https://example.invalid' }, url));
+    assert.throws(() => capture({ ...data, custom_include_headers: 'test' }, url));
+});
+
+test('a durable pending save finishes on restart without a session or another model call', async (t) => {
+    let saves = 0;
+    const { q, open } = fixture(t, {
+        generate() {
+            assert.fail('duplicate generation');
+        },
+        save(item) {
+            assert.equal(item.reply, 'answer');
+            saves++;
+            return 'new';
+        },
+    });
+    await q.work;
+    q.store.record({
+        ...job('persisted'),
+        created: 1,
+        started: 2,
+        ended: 3,
+        state: 'saving',
+        reply: 'answer',
+        payload: null,
+    });
+    await q.close();
+    const next = open();
+    await next.work;
+    const saved = next.get('alice', 'persisted');
+    assert.equal(saved.state, 'completed');
+    assert.equal(saved.reply, null);
+    assert.equal(saves, 1);
+    await next.close();
+});
+
+test('a waiting request keeps its captured model and URL and requires a new session after a restart', async (t) => {
+    const calls = [];
+    const { q, open } = fixture(t, {
+        generate(payload, auth) {
+            calls.push([payload.model, payload.custom_url, auth.value]);
+            return result;
+        },
+    });
+    const settings = { model: 'alpha', custom_url: 'http://localhost:1234/v1' };
+    q.add({ ...job('a'), payload: settings });
+    settings.model = 'beta';
+    settings.custom_url = 'http://localhost:5678/v1';
+    q.add({ ...job('b'), payload: settings });
+    await q.close();
+    const next = open();
+    await next.work;
+    assert.equal(calls.length, 0);
+    next.connect('alice', { value: 'fresh' });
+    await next.work;
+    assert.deepEqual(calls, [
+        ['alpha', 'http://localhost:1234/v1', 'fresh'],
+        ['beta', 'http://localhost:5678/v1', 'fresh'],
+    ]);
+    assert.equal(next.sessions.size, 0);
+    await next.close();
+});
+
+test('retry reuses an unresolved slot while new submissions still respect both limits', async (t) => {
+    let failing = true;
+    const { q } = fixture(t, {
+        generate() {
+            if (failing) throw new Error('offline');
+            return result;
+        },
+    });
+    for (let batch = 0; batch < 2; batch++) {
+        q.connect('alice', {});
+        for (let i = 0; i < 20; i++) q.add(job(batch + '-' + i));
+        assert.throws(() => q.add(job('overflow')), /queue is full/);
+        await q.work;
+    }
+    assert.equal(q.list('alice').jobs.filter((item) => item.state === 'failed').length, 40);
+    assert.throws(() => q.add(job('overflow')), /Review or dismiss/);
+    failing = false;
+    q.connect('alice', {});
+    q.action('alice', '0-0', 'retry');
+    await q.work;
+    assert.equal(q.get('alice', '0-0').state, 'completed');
+    q.add(job('now-available'));
+    assert.throws(() => q.add(job('overflow')), /Review or dismiss/);
+});
+
+test('the persisted save checkpoint contains the answer and the list contains only its preview data', async (t) => {
+    let checkpoint;
+    const { q } = fixture(t, {
+        generate: () => ({ ...result, reply: 'private answer', reasoning: 'private reasoning' }),
+        save(item) {
+            checkpoint = q.get(item.owner, item.id);
+            throw new Error('private filesystem error');
+        },
+    });
+    q.add({ ...job('a'), message: 'x'.repeat(120) + 'private suffix', payload: { secret: 'private prompt' } });
+    const [waiting] = q.list('alice').jobs;
+    assert.equal(waiting.preview, 'x'.repeat(120));
+    assert.equal(waiting.payload, undefined);
+    await q.work;
+    assert.equal(checkpoint.state, 'saving');
+    assert.equal(checkpoint.payload, null);
+    assert.equal(checkpoint.reply, 'private answer');
+    const [review] = q.list('alice').jobs;
+    assert.equal(review.state, 'review');
+    assert.equal(review.hasReply, true);
+    assert.doesNotMatch(JSON.stringify(review), /private/);
+    assert.equal(q.get('alice', 'a').reply, checkpoint.reply);
+});
+
+test('editing one queue leaves another account free to run and clear its own history', async (t) => {
+    const ran = [];
+    const { q } = fixture(t, {
+        generate(payload, auth) {
+            ran.push(auth.user);
+            return result;
+        },
+    });
+    q.connect('alice', { user: 'alice' });
+    q.connect('bob', { user: 'bob' });
+    q.add(editable('a'));
+    q.edit('alice', { id: 'a', action: 'begin' });
+    q.add(job('later'));
+    q.add({ ...job('b'), owner: 'bob' });
+    await q.work;
+    assert.deepEqual(ran, ['bob']);
+    assert.equal(q.sessions.has('bob'), false);
+    assert.equal(q.sessions.has('alice'), true);
+    q.release('a');
+    await q.work;
+    assert.deepEqual(ran, ['bob', 'alice', 'alice']);
+    q.action('bob', null, 'clear');
+    assert.equal(q.list('bob').jobs.length, 0);
+    assert.equal(q.list('alice').jobs.length, 2);
+});

@@ -1,0 +1,129 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Queue } from './queue.mjs';
+import { capture, generate, session } from './model.mjs';
+import { anchor, checkTarget, matchesHistory, nativeSaveBarrier, Problem, readChat, saveTurn } from './chat.mjs';
+
+export const info = {
+    id: 'chat-queue',
+    name: 'Chat Queue',
+    description: 'Queue local chat replies and save them in the background.',
+};
+let queue, barrier;
+const text = (value, max) => typeof value === 'string' && value.trim() && value.length <= max;
+const idPattern = /^[a-f0-9-]{36}$/i;
+
+export async function init(router) {
+    const { getUserDirectories } = await import('../../src/users.js');
+    const { router: chats, trySaveChat } = await import('../../src/endpoints/chats.js');
+    const { getConfigValue } = await import('../../src/util.js');
+    if (!getConfigValue('backups.chat.checkIntegrity', true, 'boolean'))
+        throw new Error('Chat integrity checks are required.');
+    const version = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url))).version;
+    if (!/^1\.19\./.test(version))
+        throw new Error('Review the chat save integration for this version of SillyTavern.');
+    const store = path.join(globalThis.DATA_ROOT, '_chat-queue');
+    fs.mkdirSync(store, { recursive: true, mode: 0o700 });
+    if (!fs.lstatSync(store).isDirectory()) throw new Error('Invalid queue directory.');
+    const file = path.join(store, 'jobs.sqlite');
+    const existing = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (existing && !existing.isFile()) throw new Error('Invalid queue database.');
+    fs.closeSync(fs.openSync(file, 'a', 0o600));
+    fs.chmodSync(file, 0o600);
+    barrier = nativeSaveBarrier(chats);
+    try {
+        queue = new Queue(file, {
+            check: (job) => checkTarget(getUserDirectories(job.owner), job),
+            save: (job) => saveTurn(getUserDirectories(job.owner), job, trySaveChat, barrier),
+            generate,
+        });
+    } catch (err) {
+        barrier.detach();
+        throw err;
+    }
+
+    // Use the authenticated request's profile. No owner, credential, folder or
+    // upstream path may be supplied by the caller.
+    function post(route, fn) {
+        router.post(route, (req, res) => {
+            res.set('Cache-Control', 'no-store');
+            try {
+                const owner = req.user?.profile?.handle;
+                if (!owner || !req.user.directories) throw new Problem('Sign in to SillyTavern.', 403);
+                queue.connect(owner, session(req));
+                const data = fn(owner, req.user.directories, req.body ?? {});
+                res.json(data ?? queue.list(owner));
+            } catch (err) {
+                if (err instanceof Problem) return res.status(err.status).json({ error: err.message });
+                console.error('[chat-queue] Request error', err.code ?? err.name);
+                res.status(500).json({ error: 'Unable to update the queue. Check the server log.' });
+            }
+        });
+    }
+    post('/list', (owner) => queue.list(owner));
+    post('/anchor', (owner, dirs, body) => ({ revision: anchor(dirs, body, body.view) }));
+    post('/enqueue', (owner, dirs, body) => {
+        if (
+            !idPattern.test(body.id) ||
+            !text(body.message, 32000) ||
+            !text(body.label, 256) ||
+            !text(body.user, 256) ||
+            !text(body.integrity, 128) ||
+            !text(body.revision, 64)
+        ) {
+            throw new Problem('Invalid chat or message.', 400);
+        }
+        const settings = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings.json'), 'utf8'));
+        const payload = capture(body.payload, settings.oai_settings?.custom_url);
+        const { id, chat, avatar, label, user, message, integrity, revision } = body;
+        const persona =
+            typeof body.persona === 'string' && /^\/?thumbnail\?type=persona&file=[^/]+$/.test(body.persona)
+                ? body.persona
+                : undefined;
+        queue.add({
+            id,
+            owner,
+            chat,
+            avatar,
+            label,
+            user,
+            message,
+            integrity,
+            revision,
+            persona,
+            model: payload.model,
+            payload,
+        });
+    });
+    post('/action', (owner, dirs, body) => queue.action(owner, body.id, body.action, body));
+    post('/edit', (owner, dirs, body) => queue.edit(owner, body));
+    post('/read', (owner, dirs, body) => queue.markRead(owner, body.ids));
+    post('/detail', (owner, dirs, body) => {
+        const job = queue.get(owner, body.id);
+        return { message: job.message, reply: job.reply };
+    });
+    post('/target', (owner, dirs, body) => {
+        const job = queue.get(owner, body.id);
+        const { rows } = readChat(dirs, job);
+        const integrity = rows[0].chat_metadata.integrity;
+        if (
+            integrity !== job.integrity &&
+            integrity !== job.savedIntegrity &&
+            !rows.some((row) => row.extra?.chat_queue?.id === job.id)
+        ) {
+            throw new Problem('This chat has been replaced. Open the character to review it.');
+        }
+        const tail = rows.slice(-2);
+        const mayReload =
+            body.view?.integrity === job.integrity &&
+            tail.length === 2 &&
+            tail.every((m) => m.extra?.chat_queue?.id === job.id) &&
+            matchesHistory(rows.slice(1, -2), body.view.history);
+        return { avatar: job.avatar, chat: job.chat, integrity, mayReload };
+    });
+    console.info('[chat-queue] Ready');
+}
+export async function exit() {
+    await queue?.close();
+    barrier?.detach();
+}
