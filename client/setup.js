@@ -56,13 +56,13 @@ function instructions() {
         el(
             'div',
             'cq-diag-note',
-            'For standard installs only. This copies the plugin and backs up config.yaml before enabling server plugins. Only run trusted code. Plugins have SillyTavern’s file access.'
+            'Review the terminal preview. Type yes to approve or press Enter to cancel. Setup backs up config.yaml before enabling plugins. Plugins have SillyTavern’s file access.'
         ),
         el('strong', '', '2. Restart SillyTavern'),
         el(
             'div',
             '',
-            'Start the server again, then choose Verify setup. If you signed out, refresh the page and sign back in.'
+            'Leave this window open. It checks automatically after restart. If your session expires, refresh and sign back in.'
         )
     );
     return section;
@@ -88,30 +88,40 @@ export function showSetup() {
     guide.rel = 'noopener noreferrer';
     const verify = button('cq-control', 'Verify setup', 'rotate', 'Verify setup');
     actions.append(guide, verify);
-    async function check(initial = false) {
+    let timer;
+    async function check(manual = false) {
+        clearTimeout(timer);
+        if (!dialog.open) return;
         verify.disabled = true;
-        status.hidden = false;
-        status.textContent = 'Checking the server plugin…';
+        if (manual) {
+            status.hidden = false;
+            status.textContent = 'Checking the server plugin…';
+        }
         const health = await request('health').catch(() => null);
         if (!dialog.open) return;
         const result = setupResult(health);
         steps.hidden = !result.install;
-        status.hidden = initial && !health;
-        status.textContent = result.message;
+        const message = !manual && !health ? 'Waiting for the server plugin…' : result.message;
+        if (status.textContent !== message) status.textContent = message;
         status.classList.toggle('cq-installed', !!result.ready);
         if (result.ready) {
             verify.textContent = 'Done';
             verify.setAttribute('aria-label', 'Done');
             verify.title = 'Done';
             verify.onclick = close.onclick;
+        } else {
+            timer = setTimeout(check, 4000);
         }
         verify.disabled = false;
     }
-    verify.onclick = () => check();
+    verify.onclick = () => check(true);
     steps.hidden = true;
     dialog.append(header, installed, steps, status, actions);
-    dialog.onclose = () => dialog.remove();
+    dialog.onclose = () => {
+        clearTimeout(timer);
+        dialog.remove();
+    };
     document.body.append(dialog);
     dialog.showModal();
-    check(true);
+    check();
 }

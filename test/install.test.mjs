@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { installCommand, setupResult } from '../client/setup-plan.js';
 import { clientVersion } from '../client/report.js';
 
@@ -17,6 +17,7 @@ function layout(t) {
     const run = (part) =>
         spawnSync(process.execPath, [path.join(root, 'install.mjs'), site, part], {
             cwd: site,
+            input: 'yes\n',
             encoding: 'utf8',
         });
     return { client, server, run };
@@ -130,10 +131,106 @@ test('native install detects server.js and creates the third-party and plugins d
     fs.writeFileSync(path.join(site, 'server.js'), '');
     const extensions = path.join(site, 'public/scripts/extensions');
     fs.mkdirSync(extensions, { recursive: true });
-    const run = () => spawnSync(process.execPath, [path.join(root, 'install.mjs'), site]);
+    const run = () => spawnSync(process.execPath, [path.join(root, 'install.mjs'), site], { input: 'y\n' });
     assert.equal(run().status, 0);
     assert.ok(fs.existsSync(path.join(extensions, 'third-party/ChatQueue/manifest.json')));
     assert.ok(fs.existsSync(path.join(site, 'plugins/ChatQueue/health.mjs')));
     assert.ok(!fs.existsSync(path.join(site, 'extensions')));
     assert.equal(run().status, 0);
+});
+
+function maintenance(t) {
+    const paths = layout(t);
+    const site = path.dirname(path.dirname(paths.server));
+    function run(args, input = 'yes\n') {
+        return spawnSync(process.execPath, [path.join(root, 'install.mjs'), site, ...args], {
+            input,
+            encoding: 'utf8',
+        });
+    }
+    return { ...paths, run, site };
+}
+
+test('dry runs, empty input, EOF and declines leave the site unchanged', (t) => {
+    const { run, site, server } = maintenance(t);
+    const preview = run(['server', '--dry-run']);
+    assert.equal(preview.status, 0);
+    assert.match(preview.stdout, /Create index.mjs/);
+    assert.doesNotMatch(preview.stdout, /Apply these changes/);
+    for (const input of ['', '\n', 'no\n', 'maybe\n']) {
+        const result = run(['server'], input);
+        assert.notEqual(result.status, 0);
+        assert.match(result.stdout, /Cancelled/);
+    }
+    assert.ok(!fs.existsSync(server));
+    assert.ok(!fs.existsSync(path.join(site, 'backups')));
+});
+
+test('uninstall and rollback preserve data and restore both components across upgrades', (t) => {
+    const { run, site, server, client } = maintenance(t);
+    const data = path.join(site, 'data', '_chat-queue', 'jobs.sqlite');
+    fs.mkdirSync(path.dirname(data), { recursive: true });
+    fs.writeFileSync(data, 'preserved');
+    const apply = (...args) => {
+        const result = run(['both', ...args]);
+        assert.equal(result.status, 0, result.stderr);
+    };
+    apply();
+    const entry = path.join(server, 'index.mjs');
+    fs.writeFileSync(entry, 'previous version');
+    apply();
+    apply('--rollback');
+    assert.equal(fs.readFileSync(entry, 'utf8'), 'previous version');
+    apply('--uninstall', '--dry-run');
+    assert.ok(fs.existsSync(entry));
+    assert.notEqual(run(['both', '--uninstall'], 'n\n').status, 0);
+    assert.ok(fs.existsSync(entry));
+    apply('--uninstall');
+    assert.ok(!fs.existsSync(server) && !fs.existsSync(client));
+    apply('--rollback');
+    assert.equal(fs.readFileSync(entry, 'utf8'), 'previous version');
+    assert.ok(fs.existsSync(path.join(client, 'index.js')));
+    assert.equal(fs.readFileSync(data, 'utf8'), 'preserved');
+});
+
+test('rollback rejects changed targets and corrupt backups, uninstall refuses unknown files', (t) => {
+    const { run, server, site } = maintenance(t);
+    assert.match(run(['server', '--rollback']).stderr, /No rollback/);
+    assert.equal(run(['server']).status, 0);
+    const entry = path.join(server, 'index.mjs');
+    const original = fs.readFileSync(entry);
+    fs.writeFileSync(entry, 'local edits');
+    assert.match(run(['server', '--rollback']).stderr, /Installed files changed/);
+    assert.equal(fs.readFileSync(entry, 'utf8'), 'local edits');
+    fs.writeFileSync(entry, original);
+    const dir = path.join(site, 'backups/chat-queue');
+    const file = path.join(dir, fs.readdirSync(dir)[0]);
+    fs.writeFileSync(file, '{"record":{},"checksum":"bad"}');
+    assert.match(run(['server', '--rollback']).stderr, /integrity check/);
+    fs.writeFileSync(path.join(server, 'personal.txt'), 'keep');
+    assert.match(run(['server', '--uninstall']).stderr, /unexpected files/);
+    assert.deepEqual(fs.readFileSync(entry), original);
+});
+
+test('confirmation refuses changes made after preview', { timeout: 10000 }, async (t) => {
+    const { site, server, run } = maintenance(t);
+    assert.equal(run(['server']).status, 0);
+    const child = spawn(process.execPath, [path.join(root, 'install.mjs'), site, 'server', '--uninstall']);
+    t.after(() => {
+        if (child.exitCode === null) child.kill();
+    });
+    let output = '',
+        errors = '';
+    child.stderr.on('data', (data) => (errors += data));
+    const exit = new Promise((resolve) => child.once('close', resolve));
+    for await (const chunk of child.stdout) {
+        output += chunk;
+        if (output.includes('[y/N]') && !child.stdin.writableEnded) {
+            fs.writeFileSync(path.join(server, 'index.mjs'), 'edited during preview');
+            child.stdin.end('yes\n');
+        }
+    }
+    assert.equal(await exit, 1);
+    assert.match(errors, /Files changed during confirmation/);
+    assert.equal(fs.readFileSync(path.join(server, 'index.mjs'), 'utf8'), 'edited during preview');
 });

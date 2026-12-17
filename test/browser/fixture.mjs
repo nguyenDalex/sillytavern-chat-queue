@@ -111,7 +111,10 @@ export async function fixture(t, browser, { integrity = true, manager = false } 
     }
     fs.symlinkSync(path.join(src, 'node_modules'), path.join(root, 'node_modules'), 'junction');
     const env = manager ? managerEnvironment(root) : process.env;
-    if (!manager) execFileSync(process.execPath, [path.resolve(import.meta.dirname, '../../install.mjs'), root]);
+    if (!manager)
+        execFileSync(process.execPath, [path.resolve(import.meta.dirname, '../../install.mjs'), root], {
+            input: 'y\n',
+        });
     const config = fs
         .readFileSync(path.join(root, 'default/config.yaml'), 'utf8')
         .replace('checkIntegrity: true', 'checkIntegrity: ' + integrity)

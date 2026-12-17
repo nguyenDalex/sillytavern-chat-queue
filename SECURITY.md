@@ -14,3 +14,12 @@ Remove prompts, chat content, account names, cookies, API keys, tokens, network 
 - Jobs use the local custom model URL saved in SillyTavern at submission. Avoid putting secrets into prompts or request settings. The queue database stores prompts and unsaved replies in plaintext. Protect the host data volume and its backups.
 - Chat safety depends on checking the target revision and verifying the final write. External writers, forced overwrites and simultaneous processes can bypass those safeguards. Back up chats before upgrading and test on disposable data.
 - Check [compatibility](docs/usage.md#compatibility) before upgrading SillyTavern. Review changes to its save handler and generation API before widening the supported version range.
+
+## Setup and recovery
+
+Chat Queue applies selected zero-trust principles. It does not provide a sandbox or a guarantee that downloaded code is safe. SillyTavern gives server plugins the host process’s permissions. Review both components and run SillyTavern under a dedicated account with limited file access where possible.
+
+- **Separate permissions.** The setup window calls the authenticated health endpoint. It cannot install server code, edit configuration or restart the service. The server owner runs a local installer. A browser extension update does not replace the installed plugin.
+- **Check before writing.** The installer lists proposed changes, requires an affirmative answer, and repeats its checks after approval. The optional `--configure` step checks for other plugins before turning on the shared switch. Review the installer itself before running it, even for a dry run.
+- **Protect recovery data.** Keep the backups directory outside public folders and writable only by the server owner. The installer records the previous runtime files and fingerprints the resulting file contents. It refuses rollback on unexpected changes. The backup checksum helps detect corruption. Anyone able to replace the record could also replace its checksum.
+- **Know the limits.** Releases are unsigned. These checks cannot authenticate the publisher, prevent a compromised installer from bypassing its own checks or undo changes to chat data. Keep independent backups.

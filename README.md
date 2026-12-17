@@ -64,11 +64,12 @@ Choose **Install just for me** or **Install for all users**. The manager install
    node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure
    ```
 
-3. Restart SillyTavern as usual and choose **Verify setup**. If your session expired, refresh and sign back in. Select your saved local **Custom Chat Completion** connection and check the [queue gear](docs/usage.md#queue-diagnostics).
+3. Review the file list and configuration change in the terminal. Type **yes** to apply. Enter alone cancels. Append `--dry-run` to preview without a prompt or changes.
+4. Restart SillyTavern as usual. Leave the guide open to verify the server automatically. If your session expired, refresh and sign back in. Select your saved local **Custom Chat Completion** connection and check the [queue gear](docs/usage.md#queue-diagnostics).
 
 ![Setup guide showing the default profile command and Verify setup](docs/setup.png)
 
-The command installs only `plugins/ChatQueue`. If server plugins are off, it saves the original configuration under `backups/config-before-chat-queue-*.yaml` and changes only `enableServerPlugins`. It leaves your chats alone. Running it again updates the plugin. The browser cannot run this command or restart the server.
+The command installs only `plugins/ChatQueue`. If server plugins are off, it saves the original configuration under `backups/config-before-chat-queue-*.yaml` and changes only `enableServerPlugins`. It leaves your chats alone. Running it again previews any updates. An identical install makes no changes. The browser cannot run this command or restart the server.
 
 **If setup stops**, read the terminal message. Keep `backups.chat.checkIntegrity` enabled. When other plugins are present and currently disabled, review everything in `plugins/` before enabling server plugins yourself. The setting affects **all** plugins. If you share a server, the owner should install from their own trusted copy. Never run an installer from someone else's profile.
 
@@ -84,7 +85,7 @@ Use this for Docker, custom data or configuration paths, and ZIP installs. Docke
    ```
 
    For a **standalone ZIP install** without the extension manager, omit `server` to install both components. The installer copies the browser files to `public/scripts/extensions/third-party/ChatQueue` and the plugin to `plugins/ChatQueue`. Without `--configure`, it leaves your configuration alone. You can also copy the contents of `client/` and `server/` into those directories yourself.
-3. Restart SillyTavern, refresh and open the queue gear to run checks.
+3. Review the preview and type **yes** to apply. Restart SillyTavern, refresh and open the queue gear to run checks.
 
 <details>
 <summary>Using Docker Compose?</summary>
@@ -115,7 +116,32 @@ Wait for the queue to finish and back up your chats before updating.
 - **ZIP install** — Repeat [manual setup](#manual-setup) with the new source. The installer recognizes previous installations by a marker file. It stops at an unrecognized directory.
 - **Switching from ZIP to the manager** — Move the old browser folder `public/scripts/extensions/third-party/ChatQueue` outside the extensions directory, refresh and use the Git URL above. Keep the installed server folder and queue database. The server command updates the existing installer-managed plugin.
 
-To remove the extension, finish or cancel pending work and save any review text. Remove the browser extension in **Manage extensions** or move the ZIP-installed browser folder outside the extensions directory. Move `plugins/ChatQueue` outside the plugins directory and restart SillyTavern. Disabling just the browser extension leaves the server worker running. The queue database remains in `data/_chat-queue/` and can contain private prompts and replies. See [storage and access](docs/usage.md#storage-and-access).
+### Uninstall or roll back
+
+Finish or cancel pending jobs and save any review text first. Use the **same installer path and component** you installed with. In the guide’s command, replace `--configure` with **one** of the options below. Run it from your SillyTavern folder. The examples assume the default profile.
+
+**Remove the server plugin**
+
+```sh
+node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --uninstall
+```
+
+**Undo the last install, update or uninstall for that component**
+
+```sh
+node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --rollback
+```
+
+For a ZIP installation, run `node install.mjs "/path/to/SillyTavern" both --uninstall` or use `--rollback` instead. Use `client` or `server` for a single-component operation. Add `--dry-run` to preview any command. Review the terminal prompt, type **yes** to apply, then restart SillyTavern for server changes.
+
+- **Uninstall** preserves chats, the queue database and the shared server plugin switch. For a manager installation, remove the browser extension separately in **Manage extensions**, after running the server command. Removing only the browser extension leaves the worker running.
+- **Rollback** uses the newest available backup for the specified component from version 1.8.0 onward. Undoing a fresh installation removes the installed files. If setup changed the plugin switch, rollback restores that setting only when the configuration is unchanged and no other plugins would be affected. Later edits or an invalid backup stop the operation. The extension manager controls browser updates separately.
+- **Manual copies** without an installer marker are left alone. To remove them, move the corresponding `ChatQueue` directories outside the extension and plugin folders and restart.
+- Keep `backups/chat-queue/` and configuration backups private. Recovery restores program files and the setup change only. It leaves `data/_chat-queue/` intact, including any private prompts and replies. See [storage and access](docs/usage.md#storage-and-access).
+
+### Security approach
+
+We use [zero-trust principles](SECURITY.md#setup-and-recovery) to limit what setup changes. The browser checks status, the server owner approves local changes, and the installer checks again for edits before it writes. The plugin still runs with SillyTavern’s permissions. Review the source before running any installer. Releases are currently unsigned.
 
 ## Support
 

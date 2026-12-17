@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 
 function checkHost(site) {
     const pkg = JSON.parse(fs.readFileSync(path.join(site, 'package.json'), 'utf8'));
@@ -43,9 +43,9 @@ function checkPlugins(site) {
         );
 }
 
-// Called only by the local operator's explicit "server --configure" command.
+const hash = (value) => createHash('sha256').update(value).digest('hex');
 // Preflight everything before copying files. Enable only after the copy succeeds.
-export function planConfiguration(site) {
+export function planConfiguration(site, restore) {
     checkHost(site);
     const file = path.join(site, 'config.yaml');
     const stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -53,33 +53,50 @@ export function planConfiguration(site) {
         throw Error('Expected a regular config.yaml next to server.js. Use manual setup for custom paths.');
     const original = fs.readFileSync(file, 'utf8');
     const setting = readSetting(site, original);
-    if (setting.value) return null;
+    if (restore) {
+        if (hash(original) !== restore.after || !setting.value || !/^(false|False|FALSE)$/.test(restore.previous))
+            throw Error('Configuration changed since setup. Review config.yaml before rollback.');
+    } else if (setting.value) return null;
     checkPlugins(site);
     if (process.getuid && stat.uid !== process.getuid())
         throw Error('Run setup as the account that owns config.yaml.');
     fs.accessSync(file, fs.constants.W_OK);
     const [start, end] = setting.range;
-    const updated = original.slice(0, start) + 'true' + original.slice(end);
-    if (!readSetting(site, updated).value) throw Error('Could not verify the new setting.');
+    const updated = original.slice(0, start) + (restore?.previous ?? 'true') + original.slice(end);
+    if (readSetting(site, updated).value !== !restore) throw Error('Could not verify the new setting.');
     const backups = path.join(site, 'backups');
     const dir = fs.lstatSync(backups, { throwIfNoEntry: false });
     if (dir && !dir.isDirectory()) throw Error('Expected a regular backups directory.');
-    return () => {
-        if (!dir) fs.mkdirSync(backups, { mode: 0o700 });
-        const backup = path.join(backups, 'config-before-chat-queue-' + randomUUID() + '.yaml');
-        fs.writeFileSync(backup, original, { flag: 'wx', mode: 0o600 });
-        console.log('Saved original configuration to', backup);
-        const temp = file + '.' + randomUUID() + '.tmp';
-        fs.writeFileSync(temp, updated, { flag: 'wx', mode: 0o600 });
-        try {
-            checkPlugins(site);
-            if (fs.lstatSync(file).ino !== stat.ino || fs.readFileSync(file, 'utf8') !== original)
-                throw Error('config.yaml changed during installation. Review it and retry.');
-            fs.chmodSync(temp, stat.mode & 0o777);
-            fs.renameSync(temp, file);
-            console.log('Enabled server plugins in config.yaml.');
-        } finally {
-            fs.rmSync(temp, { force: true });
-        }
+    return {
+        description:
+            'Back up config.yaml in backups/ and change enableServerPlugins from ' +
+            setting.value +
+            ' to ' +
+            !restore +
+            '.',
+        originalHash: hash(original),
+        recovery: restore ? undefined : { after: hash(updated), previous: original.slice(start, end) },
+        apply() {
+            if (!fs.lstatSync(backups).isDirectory()) throw Error('Expected a regular backups directory.');
+            const backup = path.join(backups, 'config-before-chat-queue-' + randomUUID() + '.yaml');
+            fs.writeFileSync(backup, original, { flag: 'wx', mode: 0o600 });
+            console.log('Saved original configuration to', backup);
+            const temp = file + '.' + randomUUID() + '.tmp';
+            fs.writeFileSync(temp, updated, { flag: 'wx', mode: 0o600 });
+            try {
+                checkPlugins(site);
+                if (fs.lstatSync(file).ino !== stat.ino || fs.readFileSync(file, 'utf8') !== original)
+                    throw Error('config.yaml changed during installation. Review it and retry.');
+                fs.chmodSync(temp, stat.mode & 0o777);
+                fs.renameSync(temp, file);
+                console.log(
+                    restore
+                        ? 'Restored enableServerPlugins in config.yaml.'
+                        : 'Enabled server plugins in config.yaml.'
+                );
+            } finally {
+                fs.rmSync(temp, { force: true });
+            }
+        },
     };
 }

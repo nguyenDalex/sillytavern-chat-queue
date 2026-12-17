@@ -409,7 +409,18 @@ test(
                 cwd: site.root,
                 encoding: 'utf8',
                 stdio: 'pipe',
+                input: 'yes\n',
             });
+        const manage = (...args) =>
+            execFileSync(process.execPath, [...command.split(' ').slice(1, -1), ...args], {
+                cwd: site.root,
+                encoding: 'utf8',
+                input: 'yes\n',
+                stdio: 'pipe',
+            });
+        assert.match(manage('--configure', '--dry-run'), /enableServerPlugins from false to true/);
+        assert.equal(fs.readFileSync(file, 'utf8'), before);
+        assert.ok(!fs.existsSync(path.join(site.root, 'plugins/ChatQueue')));
         assert.match(run(), /Enabled server plugins/);
         assert.equal(
             fs.readFileSync(file, 'utf8'),
@@ -424,8 +435,15 @@ test(
         assert.doesNotMatch(run(), /Enabled server plugins/);
         assert.equal(copies().length, 1);
         assert.ok(!fs.existsSync(path.join(site.root, 'public/scripts/extensions/third-party/ChatQueue')));
+        const enabled = fs.readFileSync(file, 'utf8');
+        fs.writeFileSync(file, enabled + '\n# local edit');
+        assert.throws(() => manage('--rollback'), /Configuration changed/);
+        fs.writeFileSync(file, enabled);
+        assert.match(manage('--rollback'), /Restored enableServerPlugins/);
+        assert.equal(fs.readFileSync(file, 'utf8'), before);
+        assert.ok(!fs.existsSync(path.join(site.root, 'plugins/ChatQueue')));
+        assert.match(run(), /Enabled server plugins/);
         await site.start(true);
-        await dialog.getByRole('button', { name: 'Verify setup' }).click();
         await dialog.getByText(/Setup complete/).waitFor();
         await dialog.getByRole('button', { name: 'Done' }).click();
         await page.close();
@@ -460,6 +478,7 @@ test(
                 cwd: site.root,
                 encoding: 'utf8',
                 stdio: 'pipe',
+                input: 'yes\n',
             });
         function blocked(config, reason) {
             fs.writeFileSync(file, config);

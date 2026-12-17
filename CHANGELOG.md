@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0
+
+- Preview all local installer operations. Type **yes** to apply changes or add `--dry-run` to inspect them without writing files. Unattended invocations without confirmation now cancel.
+- Verify the matching background worker automatically while the setup window is open.
+- Back up installer-managed components and support `--uninstall` and `--rollback` without removing chat or queue data.
+
 ## 1.7.0
 
 - Install the browser extension from the repository URL in SillyTavern’s extension manager. The setup guide opens after installation and can be reopened from the offline queue.
