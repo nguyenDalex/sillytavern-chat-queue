@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.3
+
+- Show a blue dot only for unread replies. The info icon beside **Clear history** explains where replies are saved and what clearing removes.
+
 ## 1.6.2
 
 - Show unread dots and saved checkmarks on avatars. Open a chat to mark its reply read or choose **Mark all read** in History.

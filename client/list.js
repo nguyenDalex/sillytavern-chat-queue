@@ -72,12 +72,11 @@ function createRow(job, waiting, handlers) {
         dismiss.dataset.tip = 'Dismiss from queue';
     }
     item.append(open);
-    if (saved) {
+    if (saved && job.unread) {
         // A sibling of the chat button so hovering the badge never highlights the row.
         const badge = el('span', 'cq-result');
         badge.dataset.tip = state;
         badge.setAttribute('aria-hidden', 'true');
-        if (!job.unread) badge.append(icon('check'));
         item.append(badge);
     }
     if (job.error) item.append(el('div', 'cq-problem', job.error));
@@ -115,7 +114,8 @@ function appendHistoryHeading(fragment, history, handlers) {
     const info = button('cq-icon', 'What does Clear history remove?', 'circle-info');
     info.removeAttribute('title');
     info.dataset.tip =
-        'Removes saved entries and cancelled drafts from this list. Keeps your chats, saved messages and pending jobs.';
+        'Completed replies are saved in their original chats. A blue dot means unread. ' +
+        'Clearing history removes only list entries and cancelled drafts. Chats and pending jobs stay intact.';
     actions.append(clear, info);
     bar.append(actions);
     fragment.append(bar);

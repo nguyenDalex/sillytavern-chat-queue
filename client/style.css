@@ -263,19 +263,10 @@ dialog.cq-review,
     position: absolute;
     inset-inline-start: calc(var(--cq-inset) + var(--cq-photo-size) - 14px);
     top: calc(50% + var(--cq-photo-size) / 2 - 14px);
-    display: grid;
-    place-items: center;
     cursor: default;
     box-sizing: border-box;
-    width: 16px;
-    height: 16px;
     border-radius: 50%;
     border: 2px solid var(--cq-panel);
-    background: var(--cq-accent);
-    color: #102b26;
-    font-size: 9px;
-}
-.cq-unread .cq-result {
     background: #7fcaff;
     width: 13px;
     height: 13px;

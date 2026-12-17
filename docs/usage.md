@@ -55,7 +55,7 @@ The header estimates the time remaining for the queue. Each row estimates when t
 
 A **blue dot** on the circle means you have unread replies. The number inside the circle always counts pending work. Open the menu to see how many replies are unread. Opening the menu leaves them unread.
 
-A **blue dot** on an avatar marks an unread reply. A **green checkmark** means the reply is saved and read. Hover over a badge or tap it for its meaning. Opening a saved reply in the active chat marks it read.
+Completed replies are saved in their original chats, including those you haven’t read yet. A **blue dot** on an avatar marks an unread reply. Opening the reply in the active chat removes the dot.
 
 **Mark all read** appears beside **Clear history** when you have unread replies. It marks the current unread entries as read across your devices. Later replies stay unread. Use **×** to dismiss a single history entry. Both actions keep the saved conversation intact.
 
