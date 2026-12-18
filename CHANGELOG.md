@@ -7,7 +7,7 @@
 - Remove message text on save or cancellation. First startup also removes old previews and cancelled drafts. Copy wanted drafts before upgrading.
 - Set a recovery window per account for future failures, interruptions and review items. Choose 1 hour, 24 hours (default), 7 days or until dismissed. Show the deadline and clean up expired items on the server.
 - Add optional per-account **History cleanup** for completed and cancelled entries. Keep the 20-entry limit with no age limit by default.
-- Show estimated storage and counts for pending jobs, recovery items and history in the queue gear. Omit these figures from copied diagnostics.
+- Show estimated storage and counts for pending jobs, recovery items and history in the queue gear. Refresh totals every five seconds while the dialog is visible. Omit these figures from copied diagnostics.
 - Add **Clear data** under the queue gear for account history, recovery items and timing samples. Pending work and saved chats stay intact.
 
 ## 1.8.0

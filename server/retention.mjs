@@ -70,7 +70,7 @@ export class Retention {
         this.removeHistory.run(null, null, now);
     }
 
-    summary(owner) {
+    usage(owner) {
         const usage = {
             pending: { count: 0, bytes: 0 },
             recovery: { count: 0, bytes: 0 },
@@ -81,6 +81,10 @@ export class Retention {
             entry.count += row.count;
             entry.bytes += row.bytes;
         }
-        return { usage, recovery: this.hours(owner, 'recovery'), history: this.hours(owner, 'history') };
+        return usage;
+    }
+
+    summary(owner) {
+        return { usage: this.usage(owner), recovery: this.hours(owner, 'recovery'), history: this.hours(owner, 'history') };
     }
 }

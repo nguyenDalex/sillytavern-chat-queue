@@ -1,6 +1,7 @@
 import { button, el } from './dom.js';
 import { request } from './integration.js';
 
+const REFRESH_MS = 5000;
 const hours = new Map([
     [1, '1 hour'],
     [24, '24 hours'],
@@ -55,6 +56,7 @@ export function createStorage(dialog, run, onChange) {
     const section = el('section', 'cq-storage');
     section.setAttribute('aria-label', 'Queue storage');
     const usage = el('div', 'cq-usage');
+    const freshness = el('div', 'cq-diag-note');
     const recovery = selector('recovery', 'Recovery window', [1, 24, 168, 0]);
     const history = selector('history', 'History cleanup', [0, 1, 24, 168, 720]);
     const note = el('div', 'cq-diag-note');
@@ -63,18 +65,23 @@ export function createStorage(dialog, run, onChange) {
     const footer = el('div', 'cq-diag-line');
     const clear = button('cq-control', 'Clear data', 'trash-can', 'Clear data');
     footer.append(el('span', 'cq-diag-note', 'Remove history, recovery items and timing estimates.'), clear);
-    section.append(usage, recovery.label, history.label, note, footer, status);
+    section.append(usage, freshness, recovery.label, history.label, note, footer, status);
 
     let current;
-    function render(data) {
-        current = data;
-        const { pending, recovery: unsaved, history: saved } = data.usage;
+    function renderUsage(totals) {
+        const { pending, recovery: unsaved, history: saved } = totals;
+        freshness.textContent = 'Updates every 5 seconds while visible.';
         usage.replaceChildren(
             el('strong', '', 'Estimated queue storage · ' + size(pending.bytes + unsaved.bytes + saved.bytes)),
             usageLine('Pending', pending),
             usageLine('Recovery with unsaved text', unsaved),
             usageLine('History', saved)
         );
+    }
+
+    function render(data) {
+        current = data;
+        renderUsage(data.usage);
         history.select.value = String(data.history);
         recovery.select.value = String(data.recovery);
         note.textContent =
@@ -86,7 +93,42 @@ export function createStorage(dialog, run, onChange) {
                 : ' History keeps up to 20 entries.');
     }
 
+    // Refresh only the figures. Leave focused controls, confirmations and status messages alone.
+    let poll;
+    function stopPoll() {
+        poll?.abort();
+        poll = undefined;
+    }
+    async function refreshUsage() {
+        if (poll || document.hidden || !dialog.open || section.hidden || run.disabled) return;
+        const controller = new AbortController();
+        poll = controller;
+        try {
+            const data = await request('storage', { usageOnly: true }, controller.signal);
+            if (poll !== controller || !dialog.open || section.hidden) return;
+            current.usage = data.usage;
+            renderUsage(data.usage);
+        } catch {
+            if (!controller.signal.aborted) freshness.textContent = 'Showing last known figures. Retrying…';
+        } finally {
+            if (poll === controller) poll = undefined;
+        }
+    }
+    const visibility = () => (document.hidden ? stopPoll() : refreshUsage());
+    const timer = setInterval(refreshUsage, REFRESH_MS);
+    document.addEventListener('visibilitychange', visibility);
+    dialog.addEventListener(
+        'close',
+        () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', visibility);
+            stopPoll();
+        },
+        { once: true }
+    );
+
     async function update(operation) {
+        stopPoll();
         run.disabled = clear.disabled = history.select.disabled = recovery.select.disabled = true;
         status.textContent = '';
         try {
@@ -133,6 +175,7 @@ export function createStorage(dialog, run, onChange) {
         });
 
     async function load(enabled) {
+        stopPoll();
         section.hidden = true;
         if (!enabled) return;
         status.textContent = '';

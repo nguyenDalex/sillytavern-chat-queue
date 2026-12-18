@@ -73,13 +73,13 @@ export async function init(router) {
 
     // Use the authenticated request's profile. No owner, credential, folder or
     // upstream path may be supplied by the caller.
-    function post(route, fn) {
+    function post(route, fn, { connect = true } = {}) {
         router.post(route, (req, res) => {
             res.set('Cache-Control', 'no-store');
             try {
                 const owner = req.user?.profile?.handle;
                 if (!owner || !req.user.directories) throw new Problem('Sign in to SillyTavern.', 403);
-                queue.connect(owner, session(req));
+                if (connect) queue.connect(owner, session(req));
                 const data = fn(owner, req.user.directories, req.body ?? {});
                 res.json(data ?? queue.list(owner));
             } catch (err) {
@@ -134,7 +134,15 @@ export async function init(router) {
             payload,
         });
     });
-    post('/storage', (owner) => queue.store.retention.summary(owner));
+    // Reading storage totals must never supply credentials to the worker or start a waiting job.
+    post(
+        '/storage',
+        (owner, dirs, body) => {
+            const retention = queue.store.retention;
+            return body.usageOnly === true ? { usage: retention.usage(owner) } : retention.summary(owner);
+        },
+        { connect: false }
+    );
     post('/retention', (owner, dirs, body) => queue.store.updateRetention(owner, body.name, body.hours));
     post('/clear-preview', (owner) => ({ items: queue.clearPreview(owner) }));
     post('/clear-data', (owner, dirs, body) => queue.clearData(owner, body.items));

@@ -143,7 +143,9 @@ The worker checks for expired items on startup and every minute, even with no ta
 
 The gear shows the number and approximate size of pending jobs, recovery items containing unsaved text and history entries. The total measures the two JSON records stored for each job on this account, including metadata. SQLite overhead, timing samples, settings, backups and saved chats are excluded. The SQLite file can stay the same size after cleanup because it can reuse freed space.
 
-Open the gear or choose **Run checks** to refresh the figures. Changing either setting or clearing data also refreshes the estimate. **Copy diagnostics** excludes storage figures and both settings.
+The figures refresh every five seconds while the gear dialog is open and the tab is visible. The automatic request asks your SillyTavern server for counts and byte totals for your account. It does not fetch messages, names or settings, contact the model or start waiting jobs. If a refresh fails, the figures stay visible with a retry notice.
+
+Choose **Run checks** to refresh the settings and rerun diagnostics. Changing either setting or clearing data also refreshes the estimate. **Copy diagnostics** excludes storage figures and both settings.
 
 - **Clear history** removes only completed and cancelled entries.
 - **Queue gear → Clear data** shows how many history and recovery items will be removed. Confirming permanently discards those items, including unsaved replies, and resets timing estimates for your account. If the list changes, review it again. To remove pending work, cancel it separately.

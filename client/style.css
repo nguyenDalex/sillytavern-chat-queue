@@ -888,7 +888,7 @@ dialog.cq-diagnostics {
     border-top: 1px solid var(--cq-border);
     font-size: 14px;
 }
-.cq-usage { margin-bottom: 6px; }
+.cq-usage { margin-bottom: 4px; }
 .cq-usage .cq-diag-line { color: var(--cq-muted); margin-top: 4px; font-size: 13px; }
 .cq-usage b { color: var(--cq-text); white-space: nowrap; }
 .cq-storage label { margin: 4px 0; }

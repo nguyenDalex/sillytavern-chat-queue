@@ -55,13 +55,13 @@ export function canQueueWithEnter() {
     );
 }
 
-export async function request(route, body = {}) {
+export async function request(route, body = {}, signal) {
     const res = await fetch('/api/plugins/chat-queue/' + route, {
         method: 'POST',
         cache: 'no-store',
         headers: context().getRequestHeaders(),
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(20000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
     });
     const result = await res.json().catch(() => null);
     if (!res.ok || !result) throw new Error(result?.error || 'Queue unavailable. Check the server plugin.');

@@ -260,10 +260,23 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     assert.equal(await phone.locator('.cq-result').count(), 0);
     assert.equal(await phone.locator('.cq-completed').count(), 3);
     await reopened.getByRole('button', { name: 'Mark all read' }).waitFor({ state: 'detached' });
+    await reopened.getByRole('button', { name: 'Queue diagnostics' }).click();
+    await reopened.getByText('History (3)', { exact: true }).waitFor();
+    const watch = reopened.getByLabel('Recovery window');
+    await watch.focus();
+    const auto = reopened.waitForResponse(
+        (r) => r.url().endsWith('/chat-queue/storage') && r.request().postDataJSON().usageOnly
+    );
     await phone.getByRole('button', { name: 'Dismiss from queue' }).first().tap();
     await phone.locator('.cq-completed').nth(2).waitFor({ state: 'detached' });
     assert.equal(await phone.locator('.cq-completed').count(), 2);
     assert.deepEqual(examples.map(site.rows), before);
+    const totals = await (await auto).json();
+    assert.deepEqual(Object.keys(totals), ['usage']);
+    assert.equal(totals.usage.history.count, 2);
+    await reopened.getByText('History (2)', { exact: true }).waitFor();
+    assert.ok(await watch.evaluate((el) => document.activeElement === el));
+    await reopened.getByRole('button', { name: 'Close diagnostics' }).click();
     await phone.close();
     await reopened.getByRole('button', { name: /Open Mira/ }).click();
     await reopened.locator('#chat .swipes-counter').filter({ hasText: '1/4' }).waitFor();
