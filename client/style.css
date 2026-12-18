@@ -470,7 +470,7 @@ dialog.cq-review,
     width: 100%;
     font-size: 16px;
 }
-:is(dialog.cq-review, .cq-schedule) .cq-input[type='datetime-local'] {
+.cq-schedule .cq-input[type='datetime-local'] {
     color-scheme: dark;
 }
 /* Keep the native picker on touch devices and reserve space for its arrow. */
@@ -488,7 +488,6 @@ dialog.cq-review select.cq-input {
 @media (forced-colors: active) {
     dialog.cq-review select.cq-input { appearance: auto; background-image: none; }
 }
-dialog.cq-review .cq-field + .cq-input { margin-top: 8px; }
 .cq-field + .cq-edit-actions { margin-top: 16px; }
 .cq-review :is(button, .cq-input):focus-visible,
 .cq-panel :is(button, .cq-input):focus-visible,

@@ -12,7 +12,6 @@ export function scheduleChoices(resumeAt) {
 }
 
 export function scheduleTime(choice, value, now = Date.now()) {
-    if (choice === 'keep') return undefined;
     if (choice === 'pause') return null;
     if (choice === 'night') {
         const night = new Date(now);
@@ -25,7 +24,7 @@ export function scheduleTime(choice, value, now = Date.now()) {
     return at;
 }
 
-export function customTimeField() {
+function customTimeField() {
     const date = el('input', 'cq-input');
     date.type = 'datetime-local';
     date.setAttribute('aria-label', 'Custom start time');

@@ -138,7 +138,7 @@ export function createPanel(handlers) {
         const { offline, paused, live, running, unread, needs, complete, mine } = view;
         setOffline(offline);
         options.onclick = () => queueOptions(view, handlers.update, handlers.refresh);
-        options.classList.toggle('cq-configured', Boolean(view.rounds || view.autoRetry || view.resumeAt));
+        options.classList.toggle('cq-configured', Boolean(view.rounds || view.autoRetry));
         unreadDot.hidden = !unread || offline;
         count.textContent = offline ? '!' : String(live.length);
         badge.classList.toggle('cq-on', live.length > 0);

@@ -898,6 +898,20 @@ test('stop between rounds keeps saved choices and cancels only outstanding calls
     assert.equal(item.message, undefined);
 });
 
+test('changing generation order and retries preserves the exact start time and paused state', (t) => {
+    const { q } = fixture(t);
+    const at = Date.now() + 60000;
+    q.action('alice', null, 'schedule', { resumeAt: at });
+    for (const enabled of [true, false]) {
+        options(q, enabled, enabled);
+        const snapshot = q.list('alice');
+        assert.equal(snapshot.rounds, enabled);
+        assert.equal(snapshot.autoRetry, enabled);
+        assert.equal(snapshot.paused, true);
+        assert.equal(snapshot.resumeAt, at);
+    }
+});
+
 test('schedule survives a restart, never persists credentials and allows immediate resume or cancellation', async (t) => {
     const calls = [];
     const { q, open } = fixture(t, {

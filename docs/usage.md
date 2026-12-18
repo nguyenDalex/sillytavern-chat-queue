@@ -68,9 +68,9 @@ Each finished choice is checkpointed in the queue. The default mode appends the 
 
 ### Queue options
 
-Open the circle and select **Options** at the bottom. **General** contains the queue controls. **Diagnostics** contains setup, checks, privacy and storage. These settings follow your SillyTavern account. Select **Save options** to apply changes.
+Open the circle and select **Options** at the bottom. **General** controls generation order and automatic retries. **Diagnostics** contains setup, checks, privacy and storage. These settings follow your SillyTavern account. Select **Save options** to apply changes.
 
-![Generation order, scheduled start and automatic retries](queue-options.png)
+![Generation order and automatic retries](queue-options.png)
 
 **Generation order** applies when a job starts. An existing batch keeps its original mode.
 
@@ -82,13 +82,13 @@ Open the circle and select **Options** at the bottom. **General** contains the q
 
 ### Schedule
 
-When the queue is paused, open the arrow beside **Resume**. Choosing **In 30 minutes**, **In 1 hour** or **Next 11 PM** sets a one-time start for the whole queue. For a specific time, choose **Custom date and time**, enter your local date and time, then select **Schedule**.
+Choose **Pause**, then open the arrow beside **Resume**. If a generation is in progress, it finishes before the queue pauses. Choosing **In 30 minutes**, **In 1 hour** or **Next 11 PM** sets a one-time start for the whole queue. For a specific time, choose **Custom date and time**, enter your local date and time, then select **Schedule**.
 
 ![Schedule dropdown beside Resume](schedule.png)
 
 The queue header shows the scheduled start. Use the arrow again to change it or choose **Cancel schedule and stay paused**. **Resume** clears the schedule and starts waiting jobs immediately.
 
-You can also set **Schedule** under **Options → General** and choose **Save options** while the queue is running. The current generation finishes before the queue pauses. You can keep adding other chats.
+You can keep adding other chats while the queue is paused. Changing the generation order or retry settings leaves the scheduled start in place.
 
 Leave the host, SillyTavern and the model running. You can close every browser tab. The schedule survives a SillyTavern restart, but session credentials stay in memory. Reopen SillyTavern once after a restart to allow generation. A missed start runs when the worker is available and you reconnect.
 

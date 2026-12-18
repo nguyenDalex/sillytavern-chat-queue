@@ -1,7 +1,5 @@
 import { button, el, formActions, iconButton, selectField, swipeField } from './dom.js';
 import { createDiagnostics } from './diagnostics.js';
-import { customTimeField, scheduleChoices, scheduleTime } from './schedule.js';
-import { clock } from './state.js';
 
 function settings(title, submit, saveLabel) {
     const dialog = el('dialog', 'cq-review cq-editor cq-job-settings');
@@ -102,33 +100,12 @@ export function queueOptions(view, update, refresh) {
     retry.checked = view.autoRetry;
     const label = el('label', 'cq-retry');
     label.append(retry, 'Retry temporary connection failures');
-    const starts = selectField(
-        'Schedule',
-        [
-            [
-                'keep',
-                view.resumeAt
-                    ? 'Scheduled for ' + clock(view.resumeAt)
-                    : view.paused
-                      ? 'Stay paused'
-                      : 'Keep queue running',
-            ],
-            ...scheduleChoices(view.resumeAt),
-        ],
-        'keep'
-    );
-    const date = customTimeField();
-    date.hidden = true;
-    starts.select.onchange = () => {
-        date.hidden = starts.select.value !== 'custom';
-    };
     const form = settings(
         'Queue options',
         async () => {
             await update('options', null, {
                 rounds: mode.select.value === '1',
                 autoRetry: retry.checked,
-                resumeAt: scheduleTime(starts.select.value, date.value),
             });
         },
         'Save options'
@@ -139,13 +116,6 @@ export function queueOptions(view, update, refresh) {
             'p',
             'cq-edit-hint',
             'Choose First replies first to save each choice and rotate between chats. Batches already started keep their mode.'
-        ),
-        starts.label,
-        date,
-        el(
-            'p',
-            'cq-edit-hint',
-            'Scheduling pauses after the current generation. Times are local to this device. Keep the server and model running. After a server restart, reopen SillyTavern once.'
         ),
         label,
         el(

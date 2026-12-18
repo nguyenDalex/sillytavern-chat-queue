@@ -773,12 +773,17 @@ test(
         await tap('Schedule');
         await tap('Custom date and time');
         await tap('Cancel');
-        await tap('Resume queue');
-        await page.getByRole('button', { name: 'Pause queue' }).waitFor();
+        await tap('Schedule');
+        await tap('In 30 minutes');
+        const start = page.locator('.cq-eta').filter({ hasText: 'Starts' });
+        await start.waitFor();
+        const scheduled = await start.textContent();
+        assert.equal(await page.locator('.cq-footer .cq-configured').count(), 0);
         await tap('Queue options');
         const dialog = page.locator('dialog.cq-job-settings');
+        assert.equal(await dialog.getByLabel('Schedule', { exact: true }).count(), 0);
+        assert.equal(await dialog.locator('input[type="datetime-local"]').count(), 0);
         await dialog.getByLabel('Generation order').selectOption('1');
-        await dialog.getByLabel('Schedule', { exact: true }).selectOption('30');
         await dialog.getByRole('checkbox').check();
         await dialog
             .getByRole('checkbox')
@@ -786,7 +791,8 @@ test(
         await checkControls(dialog);
         await capture(dialog, 'queue-options');
         await tap('Save options');
-        await page.locator('.cq-eta').filter({ hasText: 'Starts' }).waitFor();
+        await dialog.waitFor({ state: 'hidden' });
+        assert.equal(await start.textContent(), scheduled, 'Saving options preserves the scheduled start');
         await tap('Close queue');
         for (const item of examples) {
             if (item !== examples[0]) await select(page, item);
@@ -852,9 +858,7 @@ test(
         await tap('Queue options');
         assert.equal(await dialog.getByLabel('Generation order').inputValue(), '1');
         assert.ok(await dialog.getByRole('checkbox').isChecked());
-        await dialog.getByLabel('Schedule', { exact: true }).selectOption('custom');
-        await tap('Save options');
-        await dialog.getByText(/future date/).waitFor();
+        assert.equal(await dialog.getByRole('combobox').count(), 1);
         await tap('Cancel');
         await tap('Schedule');
         await tap('Custom date and time');
