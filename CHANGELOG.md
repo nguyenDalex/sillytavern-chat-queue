@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.9.0 (unreleased)
+## 1.9.0
 
 - Choose Standard or Docker Compose in the setup guide. Reopen the guide from the queue gear.
 - Warn about BackgroundGen browser and server components independently. Detect duplicate ZIP and manager installs before copying files.
