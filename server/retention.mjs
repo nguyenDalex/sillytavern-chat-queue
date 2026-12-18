@@ -1,6 +1,8 @@
 import { Problem } from './chat.mjs';
 
 const HOUR = 3600000;
+// Zero is the original count-only policy. A separate value disables history entirely.
+export const NO_HISTORY = -1;
 const history = ['completed', 'cancelled'];
 const recovery = ['failed', 'interrupted', 'review'];
 export const isHistory = (job) => history.includes(job.state);
@@ -16,7 +18,7 @@ export class Retention {
         `);
         this.windows = new Map();
         for (const [name, fallback, options] of [
-            ['history', 0, [0, 1, 24, 168, 720]],
+            ['history', 0, [NO_HISTORY, 0, 1, 24, 168, 720]],
             ['recovery', 24, [0, 1, 24, 168]],
         ]) {
             this.windows.set(name, {
@@ -53,7 +55,7 @@ export class Retention {
         const window = this.windows.get(name);
         if (!window?.options.includes(hours)) throw new Problem('Invalid retention setting.', 400);
         window.write.run(owner, hours);
-        if (name === 'history' && hours) this.removeHistory.run(owner, owner, Date.now());
+        if (name === 'history' && hours > 0) this.removeHistory.run(owner, owner, Date.now());
     }
 
     timestamps(job, now = Date.now()) {
@@ -85,6 +87,10 @@ export class Retention {
     }
 
     summary(owner) {
-        return { usage: this.usage(owner), recovery: this.hours(owner, 'recovery'), history: this.hours(owner, 'history') };
+        return {
+            usage: this.usage(owner),
+            recovery: this.hours(owner, 'recovery'),
+            history: this.hours(owner, 'history'),
+        };
     }
 }

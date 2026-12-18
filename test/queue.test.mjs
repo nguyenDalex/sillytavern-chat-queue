@@ -748,3 +748,44 @@ test('startup expires stale history using saved preferences without deleting rec
     assert.equal(cleared.usage.recovery.count, 0);
     assert.equal(cleared.usage.pending.count, 1);
 });
+
+test('no history deletes only the selected account’s history, retains recovery and skips future history rows', async (t) => {
+    let conflict = true;
+    const { q, open } = fixture(t, {
+        generate: () => result,
+        save: () => {
+            if (conflict) throw new Error('conflict');
+            return 'saved';
+        },
+    });
+    q.store.record({ ...job('before'), created: 1, state: 'completed', unread: true });
+    q.store.record({ ...job('other'), owner: 'bob', created: 1, state: 'completed', unread: true });
+    q.add(job('review'));
+    await q.work;
+    q.action('alice', null, 'pause');
+    q.add(job('cancel'));
+    q.add(job('waiting'));
+    const summary = q.store.updateRetention('alice', 'history', -1);
+    assert.equal(summary.usage.history.count, 0);
+    assert.equal(q.get('alice', 'review').reply, 'ok');
+    assert.equal(q.get('bob', 'other').unread, true);
+    assert.throws(() => q.get('alice', 'before'), /unavailable/);
+    q.action('alice', 'cancel', 'cancel');
+    assert.throws(() => q.get('alice', 'cancel'), /unavailable/);
+    await q.close();
+    const next = open();
+    t.after(() => next.close());
+    assert.equal(next.store.retention.summary('alice').history, -1);
+    conflict = false;
+    next.connect('alice', {});
+    next.action('alice', 'review', 'retry');
+    next.action('alice', null, 'resume');
+    await next.work;
+    assert.deepEqual(next.list('alice').jobs, []);
+    assert.equal(next.store.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE owner='alice'").get().n, 0);
+    next.store.updateRetention('alice', 'history', 0);
+    next.connect('alice', {});
+    next.add(job('after'));
+    await next.work;
+    assert.equal(next.get('alice', 'after').state, 'completed');
+});

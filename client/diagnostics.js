@@ -24,6 +24,74 @@ async function inspect() {
     return { rows: checks(null, info?.pkgVersion), matches: false, warnings };
 }
 
+function privacyOverview() {
+    const details = el('details', 'cq-privacy');
+    const heading = el('summary', '', 'Privacy overview');
+    details.append(heading);
+    for (const [title, text] of [
+        [
+            'Where prompts go',
+            'Chat Queue runs on your SillyTavern server. It sends no chat content to GitHub or the developer and collects no analytics. Your model service receives the prompt and may forward it to another provider.',
+        ],
+        [
+            'While waiting',
+            'A local SQLite file stores prompts, chat context and unsaved replies in plain text. Paused jobs stay there until resumed or cancelled. Recovery items follow the deadline shown on each item.',
+        ],
+        [
+            'After saving',
+            'Messages and swipes stay in the original chat. The queue drops their text. History can keep chat names, model and timing unless you choose No history. No history also removes unread dots. Separate timing samples still include model names and durations.',
+        ],
+        [
+            'Your controls',
+            'Clear data removes history, recovery items and timing samples for this account. It leaves pending jobs, saved chats, backups and provider logs alone. Preview report shows exactly what you can copy. Nothing is sent automatically to support.',
+        ],
+    ]) {
+        details.append(el('strong', '', title), el('p', '', text));
+    }
+    return details;
+}
+
+function reportPreview() {
+    const toggle = button('cq-control', 'Preview report', 'file-lines', 'Preview report');
+    const panel = el('section', 'cq-report');
+    panel.hidden = true;
+    const content = el('pre', '');
+    const message = el('div', 'cq-diag-note');
+    message.setAttribute('role', 'status');
+    const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
+    const footer = el('div', 'cq-diag-line');
+    footer.append(message, copy);
+    panel.append(content, footer);
+    function show(visible) {
+        panel.hidden = !visible;
+        toggle.setAttribute('aria-expanded', String(visible));
+        const name = visible ? 'Hide report' : 'Preview report';
+        toggle.title = name;
+        toggle.setAttribute('aria-label', name);
+        toggle.replaceChildren(icon('file-lines'), name);
+        message.textContent = 'Only this text will be copied.';
+        if (visible) panel.scrollIntoView({ block: 'nearest' });
+    }
+    toggle.onclick = () => show(panel.hidden);
+    copy.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(content.textContent);
+            message.textContent = 'Diagnostics copied.';
+        } catch {
+            message.textContent = 'Select and copy the text above.';
+        }
+    };
+    return {
+        toggle,
+        panel,
+        reset(rows) {
+            content.textContent = rows ? reportText(rows) : '';
+            toggle.disabled = !rows;
+            show(false);
+        },
+    };
+}
+
 export function showDiagnostics(onChange) {
     const dialog = el('dialog', 'cq-review cq-diagnostics');
     dialog.setAttribute('aria-label', 'Queue diagnostics');
@@ -41,30 +109,17 @@ export function showDiagnostics(onChange) {
     };
     const actions = el('div', 'cq-diag-actions');
     const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
-    const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
-    actions.append(setup, run, copy);
+    const preview = reportPreview();
+    actions.append(setup, run, preview.toggle);
     const storage = createStorage(dialog, run, onChange);
-    const manual = el('pre', '');
-    manual.hidden = true;
-    let report;
-    copy.onclick = async () => {
-        try {
-            await navigator.clipboard.writeText(report);
-            status.textContent = 'Diagnostics copied.';
-        } catch {
-            manual.textContent = report;
-            manual.hidden = false;
-            manual.scrollIntoView({ block: 'nearest' });
-            status.textContent = 'Select and copy the report below.';
-        }
-    };
     async function refresh() {
-        run.disabled = copy.disabled = storage.section.hidden = manual.hidden = setup.hidden = true;
+        run.disabled = storage.section.hidden = setup.hidden = true;
+        preview.reset();
         status.textContent = 'Checking installation and model list…';
         list.replaceChildren();
         const { rows, matches, available, warnings } = await inspect();
         if (!dialog.open) return;
-        report = reportText(rows);
+        preview.reset(rows);
         setup.hidden = false;
         const title = matches ? 'Setup guide' : 'Set up server plugin';
         setup.textContent = setup.title = title;
@@ -88,18 +143,10 @@ export function showDiagnostics(onChange) {
             (warnings.length || rows.some((row) => row.hint)
                 ? 'Review the highlighted checks.'
                 : 'Checks complete.');
-        run.disabled = copy.disabled = false;
+        run.disabled = false;
     }
     run.onclick = refresh;
-    dialog.append(
-        header,
-        status,
-        list,
-        el('div', 'cq-diag-note', 'Copies only versions and check results. No chats, names, addresses or keys.'),
-        actions,
-        manual,
-        storage.section
-    );
+    dialog.append(header, status, list, privacyOverview(), actions, preview.panel, storage.section);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();

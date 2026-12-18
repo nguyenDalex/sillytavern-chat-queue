@@ -4,7 +4,7 @@ import { hasPendingFileAttachment } from '/scripts/chats.js';
 import { getRegexedString, regex_placement } from '/scripts/extensions/regex/engine.js';
 import { createGenerationParameters, getChatCompletionModel } from '/scripts/openai.js';
 import { requestId } from './input.js';
-import { sameChat } from './state.js';
+import { pending, sameChat } from './state.js';
 import { capturePrompt } from './prompt.js';
 
 export const context = () => SillyTavern.getContext();
@@ -171,6 +171,17 @@ export async function enqueue(swipeCount = 0, replyCount = 1) {
     }
 }
 
+// A tab can miss the saving state entirely. Remember only the job ID and
+// original integrity for the open chat, never a second copy of its contents.
+let watched;
+export function watchCurrent(jobs) {
+    const here = active();
+    if (!here || watched?.integrity !== here.integrity) watched = undefined;
+    const job = jobs.find((j) => pending(j) && sameChat(j, here) && j.integrity === here.integrity);
+    if (job) watched = { id: job.id, integrity: job.integrity, kind: job.kind };
+    if (watched && jobs.some((j) => j.id === watched.id && j.state === 'cancelled')) watched = undefined;
+}
+
 let syncing = false;
 export async function syncCurrent(jobs) {
     const c = context();
@@ -178,14 +189,22 @@ export async function syncCurrent(jobs) {
     if (!here || preparing || syncing || edited() || document.hidden || document.querySelector('dialog[open]'))
         return;
     const job = jobs.find((j) => j.state === 'completed' && sameChat(j, here) && j.integrity === here.integrity);
-    if (!job) return;
+    const missing =
+        watched && watched.integrity === here.integrity && !jobs.some((j) => j.id === watched.id) ? watched : null;
+    if (!job && !missing) return;
     syncing = true;
     try {
         const before = JSON.stringify(view(c));
-        const target = await request('target', { id: job.id, view: view(c) });
+        const target = job
+            ? await request('target', { id: job.id, view: view(c) })
+            : await request('saved', { ...here, ...missing, view: view(c) });
+        if (!target.mayReload && watched === missing) watched = undefined;
         if (
             !target.mayReload ||
             !matches(here) ||
+            active().integrity !== here.integrity ||
+            document.hidden ||
+            document.querySelector('dialog[open]') ||
             edited() ||
             preparing ||
             JSON.stringify(view(context())) !== before
@@ -193,6 +212,7 @@ export async function syncCurrent(jobs) {
             return;
         const draft = composer().value;
         await c.reloadCurrentChat();
+        if (watched?.id === (job ?? missing).id) watched = undefined;
         if (matches(here) && draft && !composer().value) {
             composer().value = draft;
             composer().dispatchEvent(new Event('input', { bubbles: true }));

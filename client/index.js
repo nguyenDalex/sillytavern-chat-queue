@@ -1,5 +1,14 @@
 import { editMessage, review } from './dialogs.js';
-import { active, composer, context, enqueue, openChat, request, syncCurrent } from './integration.js';
+import {
+    active,
+    composer,
+    context,
+    enqueue,
+    openChat,
+    request,
+    syncCurrent,
+    watchCurrent,
+} from './integration.js';
 import { createPanel } from './panel.js';
 import { showSetup } from './setup.js';
 import { describeQueue, loadedReplyIds, pending } from './state.js';
@@ -43,6 +52,7 @@ function start() {
     const render = () => panel.render(view(), busy);
 
     function accept(next) {
+        watchCurrent(next.jobs);
         snapshot = next;
         offline = false;
     }

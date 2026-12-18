@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './chat.mjs';
-import { Retention, isHistory } from './retention.mjs';
+import { NO_HISTORY, Retention, isHistory } from './retention.mjs';
 import { SAMPLE_LIMIT } from './estimates.mjs';
 
 export const HISTORY_LIMIT = 20;
@@ -129,11 +129,20 @@ export class JobStore {
     }
 
     updateRetention(owner, name, hours) {
-        this.transaction(() => this.retention.set(owner, name, hours));
+        this.transaction(() => {
+            this.retention.set(owner, name, hours);
+            if (name === 'history' && hours === NO_HISTORY) this.trimHistory(owner, 0);
+        });
         return this.retention.summary(owner);
     }
 
     record(job) {
+        // Never write even a temporary history row. Keep the saving checkpoint
+        // until the native chat write has been verified.
+        if (isHistory(job) && this.retention.hours(job.owner, 'history') === NO_HISTORY) {
+            this.dismiss(job.owner, job.id);
+            return;
+        }
         job = { ...job, ...this.retention.timestamps(job) };
         const summary = summarize(job);
         const { changes } = this.sql.record.run(

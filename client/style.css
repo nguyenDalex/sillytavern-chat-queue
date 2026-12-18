@@ -990,3 +990,32 @@ dialog.cq-setup {
     font-size: 16px;
 }
 .cq-setup-steps > * { min-width: 0; overflow-wrap: anywhere; }
+
+.cq-privacy, .cq-report {
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.cq-privacy summary {
+    cursor: pointer;
+    padding: 8px 0;
+    color: var(--cq-accent);
+    font-weight: 600;
+}
+.cq-privacy p { margin: 2px 0 10px; color: var(--cq-muted); }
+.cq-privacy + .cq-diag-actions { margin-top: 5px; }
+.cq-report .cq-diag-line { flex-wrap: wrap; }
+dialog.cq-review .cq-report pre {
+    background: var(--cq-hover);
+    border-radius: 8px;
+    padding: 10px;
+    white-space: pre-wrap;
+    font: 13px/1.55 monospace;
+    -webkit-user-select: text;
+}
+.cq-report .cq-control { min-height: 40px; }
+@media (max-width: 600px), (pointer: coarse) {
+    .cq-privacy summary { padding: 12px 0; }
+    .cq-report .cq-control { min-height: 44px; }
+    .cq-storage select { width: min(58%, 158px); max-width: 58%; min-height: 44px; }
+}

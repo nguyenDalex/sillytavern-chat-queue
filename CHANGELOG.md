@@ -6,7 +6,8 @@
 - Warn about BackgroundGen browser and server components independently. Detect duplicate ZIP and manager installs before copying files.
 - Remove message text on save or cancellation. First startup also removes old previews and cancelled drafts. Copy wanted drafts before upgrading.
 - Set a recovery window per account for future failures, interruptions and review items. Choose 1 hour, 24 hours (default), 7 days or until dismissed. Show the deadline and clean up expired items on the server.
-- Add optional per-account **History cleanup** for completed and cancelled entries. Keep the 20-entry limit with no age limit by default.
+- Add **History retention** per account. Keep the latest 20 entries by default, set an age limit or choose **No history**. Open chats can pick up verified replies and swipes without a History entry.
+- Add a **Privacy overview** and show the exact diagnostics report before copying.
 - Show estimated storage and counts for pending jobs, recovery items and history in the queue gear. Refresh totals every five seconds while the dialog is visible. Omit these figures from copied diagnostics.
 - Add **Clear data** under the queue gear for account history, recovery items and timing samples. Pending work and saved chats stay intact.
 

@@ -124,6 +124,12 @@ export function hasJob(message, id) {
     return message.extra?.chat_queue?.id === id || swipeSlots(message, id).length > 0;
 }
 
+export function canReloadSaved(rows, { id, integrity, kind }, view) {
+    if (rows[0].chat_metadata.integrity === integrity) return false;
+    const generated = kind === 'swipe' ? swipeSlots(rows.at(-1), id).length : undefined;
+    return canReload(rows, { id, integrity, kind, generated }, view);
+}
+
 export function canReload(rows, job, view) {
     if (!view || view.integrity !== job.integrity) return false;
     if (job.kind === 'swipe') {

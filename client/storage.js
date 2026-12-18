@@ -2,6 +2,7 @@ import { button, el } from './dom.js';
 import { request } from './integration.js';
 
 const REFRESH_MS = 5000;
+const NO_HISTORY = -1;
 const hours = new Map([
     [1, '1 hour'],
     [24, '24 hours'],
@@ -16,7 +17,11 @@ function selector(name, title, choices) {
     select.setAttribute('aria-label', title);
     for (const value of choices) {
         select.add(
-            new Option(hours.get(value) ?? (name === 'history' ? 'Off' : 'Until dismissed'), String(value))
+            new Option(
+                hours.get(value) ??
+                    (name === 'recovery' ? 'Until dismissed' : value === NO_HISTORY ? 'No history' : 'Latest 20'),
+                String(value)
+            )
         );
     }
     label.append(el('strong', '', title), select);
@@ -58,7 +63,7 @@ export function createStorage(dialog, run, onChange) {
     const usage = el('div', 'cq-usage');
     const freshness = el('div', 'cq-diag-note');
     const recovery = selector('recovery', 'Recovery window', [1, 24, 168, 0]);
-    const history = selector('history', 'History cleanup', [0, 1, 24, 168, 720]);
+    const history = selector('history', 'History retention', [0, NO_HISTORY, 1, 24, 168, 720]);
     const note = el('div', 'cq-diag-note');
     const status = el('div', 'cq-diag-note');
     status.setAttribute('role', 'status');
@@ -88,9 +93,11 @@ export function createStorage(dialog, run, onChange) {
             (data.recovery
                 ? 'Recovery applies to future errors.'
                 : 'Future recovery items keep text indefinitely.') +
-            (data.history
-                ? ' Cleanup includes unread history. Saved chats stay intact.'
-                : ' History keeps up to 20 entries.');
+            (data.history === NO_HISTORY
+                ? ' Completed and cancelled items disappear immediately. Saved chats stay intact.'
+                : data.history
+                  ? ' Cleanup includes unread history. Saved chats stay intact.'
+                  : ' History keeps up to 20 entries.');
     }
 
     // Refresh only the figures. Leave focused controls, confirmations and status messages alone.
@@ -149,9 +156,11 @@ export function createStorage(dialog, run, onChange) {
                     select === history.select &&
                     value &&
                     !confirm(
-                        'Remove existing and future history entries after ' +
-                            hours.get(value) +
-                            '? Older entries, including unread ones, will disappear now. Saved chats and recovery items stay intact.'
+                        value === NO_HISTORY
+                            ? 'Clear all history for this account, including unread entries? Future completed and cancelled items will disappear immediately. Saved chats, pending jobs and recovery items stay intact.'
+                            : 'Remove existing and future history entries after ' +
+                                  hours.get(value) +
+                                  '? Older entries, including unread ones, will disappear now. Saved chats and recovery items stay intact.'
                     )
                 ) {
                     render(current);
@@ -161,7 +170,7 @@ export function createStorage(dialog, run, onChange) {
                 status.textContent =
                     select === recovery.select
                         ? 'Saved. Applies to future recovery items on this account.'
-                        : 'History cleanup saved.';
+                        : 'History retention saved.';
                 if (select === history.select) onChange();
             });
     }

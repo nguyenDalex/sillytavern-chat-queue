@@ -83,11 +83,17 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
         await capture(page.locator('.cq-diagnostics'), 'diagnostics');
         await page.setViewportSize(viewport);
     }
+    await page.getByText('Privacy overview', { exact: true }).click();
+    await page.getByText(/local SQLite file/).waitFor();
+    await capture(page.locator('.cq-privacy'), 'privacy');
+    await page.getByText('Privacy overview', { exact: true }).click();
     await page.route('**/api/plugins/bg-gen/health', (route) =>
         route.fulfill({ json: { ok: true, user: 'private-profile' } })
     );
     await page.getByRole('button', { name: 'Run checks' }).click();
     await page.getByText(/BackgroundGen server plugin is running/).waitFor();
+    await page.getByRole('button', { name: 'Preview report' }).click();
+    assert.equal(await page.evaluate(() => window.copied), undefined);
     await page.getByRole('button', { name: 'Copy diagnostics' }).click();
     await page.getByText('Diagnostics copied.').waitFor();
     assert.doesNotMatch(await page.evaluate(() => window.copied), /private-profile|BackgroundGen/);
@@ -100,27 +106,30 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     fs.renameSync(duplicate, path.join(site.root, 'retired-client'));
     await page.getByRole('button', { name: 'Run checks' }).click();
     await page.getByText('Checks complete.').waitFor();
-    const historySelect = page.getByLabel('History cleanup');
+    const historySelect = page.getByLabel('History retention');
     assert.equal(await historySelect.inputValue(), '0');
     page.once('dialog', (dialog) => dialog.dismiss());
     await historySelect.selectOption('24');
     assert.equal(await historySelect.inputValue(), '0');
     page.once('dialog', (dialog) => dialog.accept());
     await historySelect.selectOption('168');
-    await page.getByText('History cleanup saved.').waitFor();
+    await page.getByText('History retention saved.').waitFor();
     const windowSelect = page.getByLabel('Recovery window');
     assert.equal(await windowSelect.inputValue(), '24');
     await windowSelect.selectOption('168');
     await page.getByText(/Saved. Applies to future/).waitFor();
     await page.getByRole('button', { name: 'Run checks' }).click();
     await page.getByText('Checks complete.').waitFor();
+    await page.getByRole('button', { name: 'Preview report' }).click();
     await page.getByRole('button', { name: 'Copy diagnostics' }).click();
     await page.getByText('Diagnostics copied.').waitFor();
     const report = await page.evaluate(() => window.copied);
+    assert.equal(await page.locator('.cq-report pre').textContent(), report);
+    await capture(page.locator('.cq-report'), 'report');
     assert.match(report, /Selected model: Listed/);
     assert.doesNotMatch(
         report,
-        /History cleanup|Estimated queue|Recovery window|KiB|Mira|Local demo|127\.0\.0\.1|Moonrise/
+        /History retention|Estimated queue|Recovery window|KiB|Mira|Local demo|127\.0\.0\.1|Moonrise/
     );
     await page.getByRole('button', { name: 'Close diagnostics' }).click();
     await page.getByRole('button', { name: 'Close queue' }).click();
@@ -151,14 +160,14 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await capture(mobile, 'mobile');
     await mobile.getByRole('button', { name: 'Queue diagnostics' }).tap();
     await mobile.getByText('Checks complete.').waitFor();
-    assert.equal(await mobile.getByLabel('History cleanup').inputValue(), '168');
+    assert.equal(await mobile.getByLabel('History retention').inputValue(), '168');
     await mobile.getByText('Pending (3)', { exact: true }).waitFor();
     await mobile.setViewportSize({ width: 320, height: 700 });
-    await mobile.getByLabel('History cleanup').selectOption('0');
-    await mobile.getByText('History cleanup saved.').waitFor();
+    await mobile.getByLabel('History retention').selectOption('0');
+    await mobile.getByText('History retention saved.').waitFor();
     mobile.once('dialog', (dialog) => dialog.accept());
-    await mobile.getByLabel('History cleanup').selectOption('168');
-    await mobile.getByText('History cleanup saved.').waitFor();
+    await mobile.getByLabel('History retention').selectOption('168');
+    await mobile.getByText('History retention saved.').waitFor();
     assert.equal(await mobile.getByLabel('Recovery window').inputValue(), '168');
     await mobile.getByLabel('Recovery window').selectOption('1');
     await mobile.getByText(/Saved. Applies to future/).waitFor();
@@ -302,7 +311,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     const clear = reopened.getByRole('button', { name: 'Clear data' });
     await clear.waitFor();
     assert.equal(await reopened.getByLabel('Recovery window').inputValue(), '1');
-    assert.equal(await reopened.getByLabel('History cleanup').inputValue(), '168');
+    assert.equal(await reopened.getByLabel('History retention').inputValue(), '168');
     await reopened.getByText('History (2)', { exact: true }).waitFor();
     const savedChats = examples.map(site.rows);
     async function answerClear(accept) {
@@ -321,7 +330,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await answerClear(true);
     await reopened.getByText(/Queue data cleared/).waitFor();
     await reopened.getByText('History (0)', { exact: true }).waitFor();
-    assert.equal(await reopened.getByLabel('History cleanup').inputValue(), '168');
+    assert.equal(await reopened.getByLabel('History retention').inputValue(), '168');
     await reopened.locator('.cq-completed').first().waitFor({ state: 'detached' });
     assert.deepEqual(examples.map(site.rows), savedChats);
     await reopened.getByRole('button', { name: 'Close diagnostics' }).click();
@@ -347,8 +356,9 @@ test('integrity disabled leaves only diagnostics available', { timeout: 60000 },
     await page.evaluate(() => {
         navigator.clipboard.writeText = undefined;
     });
+    await page.getByRole('button', { name: 'Preview report' }).click();
     await page.getByRole('button', { name: 'Copy diagnostics' }).click();
-    await page.locator('.cq-diagnostics pre').waitFor();
+    await page.getByText('Select and copy the text above.').waitFor();
     assert.match(await page.locator('.cq-diagnostics pre').textContent(), /Chat integrity: Disabled/);
     assert.equal(site.calls.length, 0);
 });
@@ -604,5 +614,52 @@ test(
         fs.writeFileSync(file, original.replace('enableServerPlugins: false', 'enableServerPlugins: true'));
         assert.match(run(), /Installed/);
         assert.equal(fs.readFileSync(path.join(site.root, 'plugins/other.mjs'), 'utf8'), '');
+    }
+);
+
+test(
+    'no history keeps a fresh native chat and swipes visible without storing queue entries',
+    { timeout: 65000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser);
+        const page = await open(browser, site.url, true);
+        await select(page, examples[0]);
+        await page.locator('#cq-badge').tap();
+        await page.getByRole('button', { name: 'Queue diagnostics' }).tap();
+        const history = page.getByLabel('History retention');
+        await history.waitFor();
+        page.once('dialog', (d) => d.dismiss());
+        await history.selectOption({ label: 'No history' });
+        assert.equal(await history.inputValue(), '0');
+        page.once('dialog', (d) => d.accept());
+        await history.selectOption({ label: 'No history' });
+        await page.getByText('History retention saved.').waitFor();
+        await page.getByRole('button', { name: 'Preview report' }).tap();
+        assert.equal(await page.evaluate(() => window.copied), undefined);
+        assert.ok(await page.locator('dialog.cq-diagnostics').evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await page.getByRole('button', { name: 'Close diagnostics' }).tap();
+        await page.getByRole('button', { name: 'Close queue' }).tap();
+        const field = page.locator('#send_textarea');
+        await field.fill(examples[0][3]);
+        await field.press('Enter');
+        await until(() => site.calls.length === 1, 'first job');
+        await field.fill('Preserve this draft');
+        site.release();
+        await page.locator('#chat .mes.last_mes').filter({ hasText: 'Saturn' }).waitFor();
+        assert.equal(await field.inputValue(), 'Preserve this draft');
+        await field.fill('');
+        await page.locator('#extensionsMenuButton').tap();
+        await page.locator('#cq-wand-swipes').tap();
+        await page.locator('.cq-swipe-count').selectOption('2');
+        await page.getByRole('button', { name: 'Add swipes' }).tap();
+        await page.locator('#chat .swipes-counter').filter({ hasText: '1/3' }).waitFor();
+        await page.locator('#cq-badge').tap();
+        await page.getByText('Your queue is empty').waitFor();
+        await page.getByRole('button', { name: 'Queue diagnostics' }).tap();
+        await page.getByText('History (0)', { exact: true }).waitFor();
+        assert.equal(await history.inputValue(), '-1');
+        assert.equal(site.rows(examples[0])[3].swipes.length, 3);
     }
 );

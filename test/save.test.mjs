@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { anchor, canReload, nativeSaveBarrier, saveTurn, readChat } from '../server/chat.mjs';
+import { anchor, canReload, canReloadSaved, nativeSaveBarrier, saveTurn, readChat } from '../server/chat.mjs';
 
 function fixture(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-queue-'));
@@ -162,6 +162,9 @@ test('swipes append to the existing reply without changing the selected text, pr
     assert.equal(last.swipe_info[2].extra.reasoning, 'Test');
     assert.equal(last.swipe_info[3].extra.model, 'new');
     assert.equal(canReload(rows, job, view), true);
+    assert.equal(canReloadSaved(rows, job, view), true);
+    assert.equal(canReloadSaved(rows, { ...job, id: 'another' }, view), false);
+    assert.equal(canReloadSaved(rows, job, { ...view, swipes: ['Edited', 'Selected'] }), false);
     assert.equal(canReload(rows, job, { ...view, swipes: ['Edited', 'Selected'] }), false);
     job.alternatives.pop();
     await assert.rejects(save(), /Missing swipe/);

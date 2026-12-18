@@ -73,7 +73,7 @@ test('disabling cleanup preserves remaining history and invalid preferences cann
     for (const value of [1, 24, 168, 720, 0])
         assert.equal(store.updateRetention('alice', 'history', value).history, value);
     add('old', 'cancelled', { historyAt: 2 });
-    for (const value of ['1', false, null, -1, 2]) {
+    for (const value of ['1', false, null, -2, 2]) {
         assert.throws(() => store.updateRetention('alice', 'history', value), /Invalid retention/);
     }
     assert.throws(() => store.updateRetention('alice', 'unknown', 1), /Invalid retention/);

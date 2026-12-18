@@ -18,7 +18,7 @@ Queue messages across character chats, close your browser and come back to saved
 
 - **Temporary message storage is the default.** After a successful save, the original SillyTavern chat keeps the message, reply and swipes. The queue discards the model prompt and all message text. Cancelling a draft discards its text immediately. History keeps up to 20 entries per account with details such as chat names, model and timing, without message previews.
 - **Recovery defaults to 24 hours.** In the queue gear, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused.
-- **History cleanup** is off by default. Choose **1 hour**, **24 hours**, **7 days** or **30 days** to remove older entries automatically across your devices. This includes unread entries. Replies stay in their chats.
+- **History retention** defaults to **Latest 20**. Choose **1 hour**, **24 hours**, **7 days** or **30 days** to expire older entries. Confirm **No history** to clear existing entries, including unread ones, and skip future completed and cancelled entries. Saved chats, recovery items, pending work and separate timing samples stay intact.
 - **Estimated queue storage** in the gear shows counts and sizes for pending jobs, recovery items with unsaved text and history. These figures refresh every five seconds while the dialog is visible. Choose **Clear data** to clean up manually. Confirm to remove your history, unsaved recovery items and timing samples. Saved chats, pending jobs and settings stay intact. [Storage and cleanup details](docs/usage.md#storage-and-access).
 - **At the model** — Your configured model service receives the prompt. If that service forwards requests to a cloud provider, the provider can receive it too. Check your model service’s settings if you need local-only processing.
 
@@ -176,7 +176,7 @@ We use [zero-trust principles](SECURITY.md#setup-and-recovery) to limit what set
 
 ## Support
 
-If the queue is offline, open the **gear** and choose **Run checks**. Use **Copy diagnostics** to share versions and check results with a bug report. Keep private chat content, server logs and the queue database out of public issues.
+If the queue is offline, open the **gear** and choose **Run checks**. Open **Privacy overview** to see how the queue handles your data. Choose **Preview report** to review the exact versions and check results before using **Copy diagnostics** for a bug report. Keep private chat content, server logs and the queue database out of public issues.
 
 [Security and private reporting](SECURITY.md) · [Contributing and testing](CONTRIBUTING.md)
 

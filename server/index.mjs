@@ -5,6 +5,7 @@ import { capture, generate, session } from './model.mjs';
 import {
     anchor,
     canReload,
+    canReloadSaved,
     checkTarget,
     hasJob,
     nativeSaveBarrier,
@@ -150,6 +151,18 @@ export async function init(router) {
     post('/edit', (owner, dirs, body) => queue.edit(owner, body));
     post('/read', (owner, dirs, body) => queue.markRead(owner, body.ids));
     post('/detail', (owner, dirs, body) => jobDetail(queue.get(owner, body.id)));
+    // No history row is required. Only the authenticated profile's saved
+    // chat can confirm the job ID and the unchanged portion of the open chat.
+    post(
+        '/saved',
+        (owner, dirs, body) => {
+            if (typeof body.id !== 'string' || !idPattern.test(body.id) || !text(body.integrity, 128))
+                throw new Problem('Invalid saved job reference.', 400);
+            const { rows } = readChat(dirs, body);
+            return { mayReload: canReloadSaved(rows, body, body.view) };
+        },
+        { connect: false }
+    );
     post('/target', (owner, dirs, body) => {
         const job = queue.get(owner, body.id);
         const { rows } = readChat(dirs, job);
