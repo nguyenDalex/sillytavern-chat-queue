@@ -154,3 +154,17 @@ test('reading an early reply does not acknowledge later incremental swipes befor
     reply.swipe_info.push(info);
     assert.deepEqual(loadedReplyIds([item], current, [reply]), [item.id]);
 });
+
+test('a saved user message is included once in a normal dry run, even without a greeting', async () => {
+    const user = { is_user: true, mes: 'Already sent' };
+    const context = dryRun(async function (type, options, dry) {
+        assert.equal(type, 'normal');
+        assert.equal(dry, true);
+        assert.equal(this.chat.length, 1);
+        assert.equal(this.chat[0], user);
+        this.eventSource.emit('prompt', { prompt: ['already sent'] }, true);
+    });
+    context.chat = [user];
+    assert.deepEqual(await capturePrompt(context), ['already sent']);
+    assert.deepEqual(context.chat, [user]);
+});

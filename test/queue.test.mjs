@@ -1055,3 +1055,16 @@ test('adding a fresh chat leaves a promoted swipe batch ahead of the existing ch
     q.add(job('d'));
     assert.deepEqual(q.store.waitingIds('alice'), ['b', 'a', 'd', 'c']);
 });
+
+test('saved user replies can be resized or cancelled, but never edited or queued twice', async (t) => {
+    const { q } = fixture(t);
+    q.action('alice', null, 'pause');
+    const reply = { ...editable('saved'), kind: 'reply', replyCount: 2, alternatives: [], generated: 0 };
+    q.add(reply);
+    assert.throws(() => q.edit('alice', { id: 'saved', action: 'begin' }), /Only waiting messages/);
+    assert.throws(() => q.add({ ...reply, id: 'second' }), /already/);
+    q.action('alice', 'saved', 'resize', { previous: 2, count: 4 });
+    assert.equal(q.get('alice', 'saved').replyCount, 4);
+    q.action('alice', 'saved', 'cancel');
+    assert.equal(q.get('alice', 'saved').state, 'cancelled');
+});

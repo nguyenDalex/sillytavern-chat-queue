@@ -27,7 +27,11 @@ export function jobDetail(job) {
     // For a new turn, the first checkpoint is also stored as the primary
     // response. For Add swipes, every checkpoint is an additional choice.
     const extras = job.alternatives?.slice(job.replyCount && !job.savedCount ? 1 : 0);
-    return { message: job.message, reply: job.reply, swipes: extras?.map((item) => item.reply) };
+    return {
+        message: job.kind === 'reply' ? undefined : job.message,
+        reply: job.reply,
+        swipes: extras?.map((item) => item.reply),
+    };
 }
 
 function openQueue(Queue, getUserDirectories, trySaveChat) {
@@ -94,16 +98,18 @@ export async function init(router) {
     post('/anchor', (owner, dirs, body) => ({ revision: anchor(dirs, body, body.view) }));
     post('/enqueue', (owner, dirs, body) => {
         const swiping = body.kind === 'swipe';
+        const replying = body.kind === 'reply';
         const replyCount = body.replyCount ?? 1;
         if (
+            ![undefined, 'normal', 'reply', 'swipe'].includes(body.kind) ||
             typeof body.id !== 'string' ||
             !idPattern.test(body.id) ||
             !Number.isInteger(replyCount) ||
             replyCount < 1 ||
             replyCount > 10 ||
-            (swiping
-                ? !Number.isInteger(body.swipeCount) || body.swipeCount < 1 || body.swipeCount > 10
-                : !text(body.message, 32000)) ||
+            (swiping && (!Number.isInteger(body.swipeCount) || body.swipeCount < 1 || body.swipeCount > 10)) ||
+            (replying && body.message !== undefined) ||
+            (!swiping && !replying && !text(body.message, 32000)) ||
             !text(body.label, 256) ||
             !text(body.user, 256) ||
             !text(body.integrity, 128) ||
@@ -125,9 +131,14 @@ export async function init(router) {
             avatar,
             label,
             user,
-            message: swiping ? 'Add ' + body.swipeCount + (body.swipeCount === 1 ? ' swipe' : ' swipes') : message,
+            message: swiping
+                ? 'Add ' + body.swipeCount + (body.swipeCount === 1 ? ' swipe' : ' swipes')
+                : replying
+                  ? 'Last saved message'
+                  : message,
+            ...(replying ? { kind: 'reply' } : {}),
             ...(swiping ? { kind: 'swipe', swipeCount: body.swipeCount, generated: 0, alternatives: [] } : {}),
-            ...(!swiping && replyCount > 1 ? { replyCount, generated: 0, alternatives: [] } : {}),
+            ...(!swiping && (replying || replyCount > 1) ? { replyCount, generated: 0, alternatives: [] } : {}),
             integrity,
             revision,
             persona,

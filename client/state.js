@@ -111,7 +111,8 @@ export function composerStatus({ hasChat, offline, paused, mine }) {
     if (!hasChat || offline) return '';
     if (!mine) return paused ? 'Paused · Queue now and resume later' : '';
     if (paused && mine.state === 'waiting') {
-        const item = mine.kind === 'swipe' ? 'Swipes queued' : 'Message queued';
+        const item =
+            mine.kind === 'swipe' ? 'Swipes queued' : mine.kind === 'reply' ? 'Reply queued' : 'Message queued';
         return 'Paused · ' + item + ' · Add in another chat';
     }
     return [label[mine.state], status(mine)].filter(Boolean).join(' · ') + '  —  ' + preview(mine);

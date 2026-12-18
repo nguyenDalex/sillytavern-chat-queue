@@ -30,16 +30,18 @@ export function swipeTarget() {
     if (
         !active() ||
         !supportsQueue(c) ||
-        c.chat.length < 2 ||
-        last?.is_user !== false ||
+        typeof last?.is_user !== 'boolean' ||
+        (!last.is_user && c.chat.length < 2) ||
         last.is_system ||
         last.extra?.isSmallSys ||
         last.extra?.tool_invocations?.length ||
         last.extra?.media?.length ||
+        last.extra?.file ||
+        last.extra?.files?.length ||
         !last.mes?.trim()
     )
         return null;
-    return { choices: last.swipes?.length || 1, label: c.name2 };
+    return { kind: last.is_user ? 'reply' : 'swipe', last, choices: last.swipes?.length || 1, label: c.name2 };
 }
 const occupied = () => ST.isGenerating() || ST.isChatSaving || !!document.querySelector('#chat .edit_textarea');
 const edited = () => occupied() || hasPendingFileAttachment();
@@ -70,33 +72,36 @@ export async function request(route, body = {}, signal) {
 
 let preparing = false;
 let lastAttempt;
-export async function enqueue(swipeCount = 0, replyCount = 1) {
+export async function enqueue({ source, count = 1 } = {}) {
     const c = context();
     const target = active();
     const field = composer();
     const raw = field.value;
-    const swiping = swipeCount > 0;
-    const kind = swiping ? 'swipe' : 'normal';
+    const kind = source?.kind ?? 'normal';
+    const swiping = kind === 'swipe';
     if (!target) throw new Error('Open a saved character chat first.');
-    if (swiping && !swipeTarget()) throw new Error('Open a saved character reply to add swipes.');
-    if (!swiping && !raw.trim()) throw new Error('Type a message first.');
+    if (source) {
+        const current = swipeTarget();
+        if (!current || current.kind !== kind || current.last !== source.last)
+            throw new Error('The last message changed. Reopen the swipe picker.');
+    } else if (!raw.trim()) throw new Error('Type a message first.');
     if (preparing || edited())
         throw new Error('Finish editing, saving or generating, and remove any attachments first.');
-    if (!swiping && raw.trimStart().startsWith('/')) throw new Error('Send commands with the normal Send button.');
+    if (!source && raw.trimStart().startsWith('/')) throw new Error('Send commands with the normal Send button.');
     if (!supportsQueue(c)) {
         throw new Error('Choose your local Custom Chat Completion connection.');
     }
     const settings = structuredClone(c.chatCompletionSettings);
-    if (swiping || replyCount > 1) settings.n = 1;
+    if (source || count > 1) settings.n = 1;
     const model = getChatCompletionModel(settings);
-    const key = JSON.stringify([target, swiping ? swipeCount : raw, replyCount, model, settings.custom_url]);
+    const key = JSON.stringify([target, kind, source ? null : raw, count, model, settings.custom_url]);
     const id = lastAttempt?.key === key ? lastAttempt.id : requestId();
-    const message = swiping
+    const message = source
         ? undefined
         : c.substituteParams(getRegexedString(raw.trim(), regex_placement.USER_INPUT));
     const persona =
         ST.user_avatar in c.powerUserSettings.personas ? c.getThumbnailUrl('persona', ST.user_avatar) : undefined;
-    const draft = swiping
+    const draft = source
         ? undefined
         : {
               name: c.name1,
@@ -107,6 +112,7 @@ export async function enqueue(swipeCount = 0, replyCount = 1) {
               extra: { cq_draft: id },
               force_avatar: persona,
           };
+    const userText = kind === 'reply' ? source.last.mes.trim() : message;
     const initialView = view(c);
     const assertCurrent = () => {
         if (
@@ -125,7 +131,7 @@ export async function enqueue(swipeCount = 0, replyCount = 1) {
     // saves. The server also refuses a native save carrying this draft marker.
     const wait = document.createElement('dialog');
     wait.className = 'cq-wait';
-    wait.textContent = swiping ? 'Preparing swipes…' : 'Preparing message…';
+    wait.textContent = source ? 'Preparing swipes…' : 'Preparing message…';
     wait.oncancel = (e) => e.preventDefault();
     document.body.append(wait);
     wait.showModal();
@@ -140,18 +146,24 @@ export async function enqueue(swipeCount = 0, replyCount = 1) {
             !prompt.length ||
             (!swiping &&
                 !prompt.some(
-                    (m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(message)
+                    (m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(userText)
                 ))
         ) {
             throw new Error('Could not fit your message in the prompt. Check context size or prompt settings.');
         }
-        const { generate_data: payload } = await createGenerationParameters(settings, model, kind, prompt);
+        const { generate_data: payload } = await createGenerationParameters(
+            settings,
+            model,
+            swiping ? 'swipe' : 'normal',
+            prompt
+        );
         assertCurrent();
         lastAttempt = { id, key };
         const state = await request('enqueue', {
             ...target,
             id,
-            ...(swiping ? { kind, swipeCount } : { replyCount }),
+            kind,
+            ...(swiping ? { swipeCount: count } : { replyCount: count }),
             revision,
             user: c.name1,
             message,
@@ -159,7 +171,7 @@ export async function enqueue(swipeCount = 0, replyCount = 1) {
             payload,
         });
         lastAttempt = null;
-        if (!swiping && matches(target) && field.value === raw) {
+        if (!source && matches(target) && field.value === raw) {
             field.value = '';
             field.dispatchEvent(new Event('input', { bubbles: true }));
         }

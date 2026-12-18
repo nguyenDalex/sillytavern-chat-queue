@@ -4,7 +4,7 @@ import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
 import { actionButton, button, el, icon, iconButton } from './dom.js';
 import { bindQueueInput } from './input.js';
-import { active, canQueueWithEnter, composer, supportsQueue } from './integration.js';
+import { active, canQueueWithEnter, composer, supportsQueue, swipeTarget } from './integration.js';
 import { createJobList } from './list.js';
 import { composerStatus } from './state.js';
 
@@ -24,10 +24,16 @@ function shortcutSetting(add, submit) {
     // Until the first successful poll, leave SillyTavern's native input alone.
     // After that, a transient outage must never redirect a queued draft to Send.
     let connectedOnce = false;
+    function updateButton() {
+        const reply = !field.value.trim() && swipeTarget()?.kind === 'reply';
+        const title = reply ? 'Queue reply to last saved message' : 'Queue message';
+        add.title = !reply && connectedOnce && toggleEnter.checked ? title + ' (Enter)' : title;
+        add.setAttribute('aria-label', title);
+    }
     function updateShortcut() {
         const on = connectedOnce && toggleEnter.checked;
         setting.title = on ? 'Shift+Enter adds a line' : 'Use the Queue button';
-        add.title = on ? 'Queue message (Enter)' : 'Queue message';
+        updateButton();
         if (on && active() && supportsQueue()) {
             field.setAttribute('enterkeyhint', 'send');
         } else if (originalHint === null) field.removeAttribute('enterkeyhint');
@@ -45,6 +51,7 @@ function shortcutSetting(add, submit) {
 
     updateShortcut();
     field.addEventListener('focus', updateShortcut);
+    field.addEventListener('input', updateButton);
     bindQueueInput(field, () => connectedOnce && toggleEnter.checked && canQueueWithEnter(), submit);
     function setOffline(offline) {
         setting.hidden = offline;
@@ -53,7 +60,7 @@ function shortcutSetting(add, submit) {
             updateShortcut();
         }
     }
-    return { setting, updateShortcut, setOffline };
+    return { setting, updateShortcut, setOffline, updateButton };
 }
 
 export function createPanel(handlers) {
@@ -69,7 +76,7 @@ export function createPanel(handlers) {
     const slot = el('div', 'cq-slot');
     slot.append(badge);
     document.getElementById('top-settings-holder').append(slot);
-    const queueButton = createQueueButton(handlers.submit, composer());
+    const queueButton = createQueueButton(() => handlers.submit({ fromButton: true }), composer());
     const { add } = queueButton;
     const strip = button('cq-strip', 'View queued message');
     document.getElementById('send_form').prepend(strip);
@@ -90,7 +97,7 @@ export function createPanel(handlers) {
     header.append(heading, schedule.group, close);
 
     const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);
-    const { setting, updateShortcut, setOffline } = shortcutSetting(add, handlers.submit);
+    const { setting, updateShortcut, setOffline, updateButton } = shortcutSetting(add, handlers.submit);
     const feedback = el('div', 'cq-notice');
     feedback.setAttribute('role', 'status');
 
@@ -137,6 +144,7 @@ export function createPanel(handlers) {
     function render(view, busy) {
         const { offline, paused, live, running, unread, needs, complete, mine } = view;
         setOffline(offline);
+        updateButton();
         options.onclick = () => queueOptions(view, handlers.update, handlers.refresh);
         options.classList.toggle('cq-configured', Boolean(view.rounds || view.autoRetry));
         unreadDot.hidden = !unread || offline;

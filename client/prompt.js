@@ -4,7 +4,7 @@ export async function capturePrompt(context, draft) {
     const { chat, eventSource, eventTypes } = context;
     const event = eventTypes.GENERATE_AFTER_DATA;
     const greeting = chat[0];
-    const temporary = greeting && { ...greeting };
+    const temporary = greeting && !greeting.is_user && { ...greeting };
     // In swipe mode SillyTavern removes the final assistant turn from the
     // prompt itself. The current selection and composer stay untouched.
     const expected = draft ?? chat.at(-1);
@@ -16,7 +16,8 @@ export async function capturePrompt(context, draft) {
     try {
         if (temporary) chat[0] = temporary;
         if (draft) chat.push(draft);
-        await context.generate(draft ? 'normal' : 'swipe', {}, true);
+        // A saved user turn is already in context. Keep it exactly once.
+        await context.generate(draft || expected?.is_user ? 'normal' : 'swipe', {}, true);
         return prompt;
     } finally {
         eventSource.removeListener(event, capture);

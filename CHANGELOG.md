@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Queue a character reply and up to nine extra swipes when your own saved message is last. The original message and unsent draft stay intact.
 - Use the same keyboard and touch-friendly dropdowns for installation, generation order, extra swipes and retention settings.
 
 ## 1.10.3

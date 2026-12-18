@@ -83,7 +83,11 @@ function managerEnvironment(root) {
     };
 }
 
-export async function fixture(t, browser, { integrity = true, manager = false, busyOnce = false } = {}) {
+export async function fixture(
+    t,
+    browser,
+    { integrity = true, manager = false, busyOnce = false, unanswered = false } = {}
+) {
     if (!process.env.ST_DIR)
         throw Error('Set ST_DIR to a clean SillyTavern 1.19.1 checkout with dependencies installed.');
     const src = path.resolve(process.env.ST_DIR);
@@ -199,6 +203,15 @@ export async function fixture(t, browser, { integrity = true, manager = false, b
                 extra: {},
             },
         ];
+        if (unanswered)
+            rows.push({
+                name: 'Alex',
+                is_user: true,
+                is_system: false,
+                mes: item[3],
+                send_date: new Date().toISOString(),
+                extra: { note: 'Keep my original user turn' },
+            });
         fs.writeFileSync(chatFile(item), rows.map((row) => JSON.stringify(row)).join('\n'));
     }
     const probe = createServer();

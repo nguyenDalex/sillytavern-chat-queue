@@ -60,7 +60,13 @@ For a new message, open the arrow on **Queue** and choose **0–9 extra swipes**
 
 All choices answer the same message using the context captured when you queued it. By default, they are generated one at a time and saved together as one user turn and one assistant turn with native swipes. You can close the browser as soon as the batch is accepted. The server and model must stay running.
 
-Open a saved one-to-one conversation ending with a character’s plain text reply. Select the **wand** beside the composer, choose **Queue swipes for last reply**, pick **1–10** extra swipes and select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
+**When your own message is last**, open the **wand → Queue reply and swipes**, choose **0–9 extra swipes** and select **Queue reply**. Two extra swipes give you three choices on one new character reply. Chat Queue uses the saved message once and leaves any unsent draft in the composer. It preserves earlier replies and their swipe selections.
+
+![Queue a character reply with two extra swipes for the last saved user message](last-user.png)
+
+With an empty composer, you can also choose the count from the arrow beside **Queue** and click **Queue**. Pressing Enter with an empty composer does not queue a reply. If a job for this chat is already waiting or running, use **Adjust swipes** on that queue item. Canceling a queued reply keeps your saved message in the chat.
+
+**When the character’s reply is last**, open a saved one-to-one conversation ending with a plain text reply. Select the **wand** beside the composer, choose **Queue swipes for last reply**, pick **1–10** extra swipes and select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
 
 ![Wand menu dialog for adding swipes to the last saved reply](last-reply.png)
 

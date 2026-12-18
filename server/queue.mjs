@@ -121,7 +121,7 @@ export class Queue {
     // only delay generation for the duration of one lease.
     edit(owner, { id, action, token, message }) {
         const job = this.get(owner, id);
-        if (job.state !== 'waiting' || job.kind === 'swipe' || job.generated)
+        if (job.state !== 'waiting' || job.kind === 'swipe' || job.kind === 'reply' || job.generated)
             throw new Problem('Only waiting messages can be edited.');
         let editor = this.editors.get(id);
         if (action === 'begin') {

@@ -997,3 +997,65 @@ test(
         assert.equal(site.rows(examples[0])[3].swipes.length, 1);
     }
 );
+
+test(
+    'reply to a saved user message with native swipes without resending it or using the draft',
+    { timeout: 65000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { unanswered: true });
+        const page = await open(browser, site.url);
+        await select(page, examples[0]);
+        const before = site.rows(examples[0]);
+        const field = page.locator('#send_textarea');
+        const draft = 'Unsent draft for later';
+        await field.fill(draft);
+        await page.locator('#cq-badge').click();
+        await page.getByRole('button', { name: 'Pause queue' }).click();
+        await page.getByRole('button', { name: 'Resume queue' }).waitFor();
+        await page.getByRole('button', { name: 'Close queue' }).click();
+        await page.locator('#extensionsMenuButton').click();
+        await page.locator('#cq-wand-swipes').filter({ hasText: 'Queue reply and swipes' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Queue reply and swipes' });
+        await pickOption(dialog.getByRole('combobox'), '3');
+        await capture(dialog, 'last-user');
+        await dialog.getByRole('button', { name: 'Queue reply', exact: true }).click();
+        await page.locator('.cq-strip').filter({ hasText: 'Reply queued' }).waitFor();
+        assert.equal(await field.inputValue(), draft);
+        assert.deepEqual(site.rows(examples[0]), before);
+        await page.locator('#cq-badge').click();
+        assert.equal(await page.getByRole('button', { name: 'Edit queued message' }).count(), 0);
+        await page.getByRole('button', { name: 'Resume queue' }).click();
+        await until(() => site.calls.length === 1, 'first response to saved message');
+        await page.getByRole('button', { name: 'Close queue' }).click();
+        site.release();
+        await page.locator('#chat .mes.last_mes .swipes-counter').filter({ hasText: '1/3' }).waitFor();
+        assert.equal(await field.inputValue(), draft);
+        const rows = site.rows(examples[0]);
+        assert.equal(rows.length, before.length + 1);
+        assert.deepEqual(rows.slice(1, -1), before.slice(1));
+        assert.equal(rows.at(-1).swipes.length, 3);
+        assert.equal(rows.at(-1).is_user, false);
+        assert.equal(site.calls.length, 3);
+        for (const { messages } of site.calls) {
+            assert.equal(
+                messages.filter((m) => m.role === 'user' && m.content.includes(examples[0][3])).length,
+                1
+            );
+            assert.ok(!JSON.stringify(messages).includes(draft));
+        }
+        const mobile = await open(browser, site.url, true);
+        await select(mobile, examples[1]);
+        await mobile.locator('#send_textarea').fill('');
+        await mobile.locator('.cq-arrow').tap();
+        await mobile.locator('.cq-choice').nth(1).tap();
+        await mobile.getByRole('button', { name: 'Queue reply to last saved message' }).tap();
+        await mobile.locator('#chat .mes.last_mes .swipes-counter').filter({ hasText: '1/2' }).waitFor();
+        const second = site.rows(examples[1]);
+        assert.equal(second.length, 4);
+        assert.equal(second[2].mes, examples[1][3]);
+        assert.equal(second[3].swipes.length, 2);
+        assert.equal(site.calls.length, 5);
+    }
+);

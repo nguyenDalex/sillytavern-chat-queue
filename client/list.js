@@ -41,6 +41,7 @@ function createRow(job, waiting, handlers) {
                     actionName === 'cancel' &&
                     !job.generated &&
                     job.kind !== 'swipe' &&
+                    job.kind !== 'reply' &&
                     !confirm('Cancel this message? The queued draft will be permanently discarded.')
                 )
                     return;
@@ -60,7 +61,7 @@ function createRow(job, waiting, handlers) {
             controls.prepend(grip);
             controls.classList.add('cq-movable');
         }
-        if (!job.editing && job.kind !== 'swipe' && !job.generated)
+        if (!job.editing && job.kind !== 'swipe' && job.kind !== 'reply' && !job.generated)
             control('edit', 'Edit queued message', 'pen', () => handlers.edit(job));
         if (!job.editing && (job.position > 1 || job.canPrioritize)) control('next', 'Generate next', 'angles-up');
         if (job.position > 1) control('up', 'Move up', 'arrow-up');
@@ -71,7 +72,9 @@ function createRow(job, waiting, handlers) {
                 ? 'Stop and save finished swipes'
                 : job.kind === 'swipe'
                   ? 'Cancel swipes'
-                  : 'Cancel message',
+                  : job.kind === 'reply'
+                    ? 'Cancel reply'
+                    : 'Cancel message',
             'xmark'
         );
     }

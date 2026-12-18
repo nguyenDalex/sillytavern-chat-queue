@@ -6,6 +6,7 @@ import {
     enqueue,
     openChat,
     request,
+    swipeTarget,
     syncCurrent,
     watchCurrent,
 } from './integration.js';
@@ -32,9 +33,9 @@ function start() {
     const panel = createPanel({
         refresh,
         submit,
-        addSwipes: (count) =>
+        addSwipes: (source, count) =>
             perform(async () => {
-                accept(await enqueue(count));
+                accept(await enqueue({ source, count }));
             }),
         action,
         update: (name, id, options) => action(name, id, options, true),
@@ -84,7 +85,7 @@ function start() {
         }, inDialog);
     }
 
-    function submit() {
+    function submit({ fromButton = false } = {}) {
         if (busy) return;
         if (view().mine) {
             if (snapshot.paused) {
@@ -101,12 +102,16 @@ function start() {
             refresh();
             return;
         }
-        if (!composer().value.trim()) {
+        // Empty Enter stays a no-op. An explicit Queue click can answer a
+        // saved user message without adding an empty or duplicate user turn.
+        const empty = !composer().value.trim();
+        const source = empty && fromButton ? swipeTarget() : undefined;
+        if (empty && source?.kind !== 'reply') {
             composer().focus();
             return;
         }
         return perform(async () => {
-            accept(await enqueue(0, panel.replyCount()));
+            accept(await enqueue({ source, count: panel.replyCount() }));
             panel.reset();
         });
     }
@@ -161,6 +166,14 @@ function start() {
         render();
         setTimeout(refresh, 250);
     });
+    for (const event of [
+        eventTypes.MESSAGE_RECEIVED,
+        eventTypes.MESSAGE_SENT,
+        eventTypes.MESSAGE_DELETED,
+        eventTypes.MESSAGE_EDITED,
+    ]) {
+        eventSource.on(event, render);
+    }
     render();
     refresh();
 }

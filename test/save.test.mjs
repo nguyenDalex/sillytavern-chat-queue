@@ -288,3 +288,102 @@ test('incremental swipe-only writes keep the selected alternative and append to 
     assert.deepEqual(rows.at(-1).swipes, ['First', 'Selected', 'New A', 'New B']);
     assert.equal(canReload(rows, job, view), true);
 });
+
+function unanswered(t, overrides = {}) {
+    const site = fixture(t);
+    const { dirs, job, file } = site;
+    const user = { name: 'U', is_user: true, mes: 'Already sent', extra: { note: 'Keep' }, ...overrides };
+    fs.appendFileSync(file, '\n' + JSON.stringify(user));
+    const view = {
+        integrity: 'before',
+        history: [
+            [false, 'A', 'Hi', 0],
+            [user.is_user, 'U', user.mes, 0],
+        ],
+        swipes: [user.mes],
+    };
+    Object.assign(job, {
+        kind: 'reply',
+        message: 'Last saved message',
+        integrity: 'before',
+        revision: anchor(dirs, job, view),
+        replyCount: 2,
+        generated: 2,
+        alternatives: [
+            { reply: job.reply, started: 2, ended: 3 },
+            { reply: 'Second', started: 4, ended: 5 },
+        ],
+    });
+    return { ...site, view, user };
+}
+
+test('reply-only writes preserve the saved user row and reload only an unchanged view', async (t) => {
+    const { dirs, job, user, view, save } = unanswered(t);
+    const token = await save();
+    assert.equal(await save(() => assert.fail('duplicate reply')), token);
+    const { rows } = readChat(dirs, job);
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows[2], user);
+    assert.deepEqual(rows[3].swipes, ['Answer', 'Second']);
+    assert.equal(rows[3].swipe_id, 0);
+    assert.equal(canReload(rows, job, view), true);
+    assert.equal(canReloadSaved(rows, job, view), true);
+    view.history[1][2] = 'Edited locally';
+    assert.equal(canReloadSaved(rows, job, view), false);
+    job.alternatives[1].reply = 'Different';
+    await assert.rejects(save(), /changed/);
+});
+
+test('reply-only saves reject changed chats, assistant targets, blank turns, media and system messages', async (t) => {
+    for (const overrides of [
+        { is_user: false },
+        { is_system: true },
+        { mes: '  ' },
+        { extra: { media: [{}] } },
+        { extra: { file: {} } },
+    ]) {
+        const { save } = unanswered(t, overrides);
+        await assert.rejects(
+            save(() => assert.fail('unexpected write')),
+            /saved plain text/
+        );
+    }
+    const { file, save } = unanswered(t);
+    fs.appendFileSync(file, '\n' + JSON.stringify({ is_user: true, mes: 'Later' }));
+    await assert.rejects(
+        save(() => assert.fail('unexpected write')),
+        /changed/
+    );
+});
+
+test('first replies first saves one reply to the existing message and appends later choices', async (t) => {
+    const { dirs, job, user, view, save } = unanswered(t);
+    const second = job.alternatives.pop();
+    Object.assign(job, { incremental: true, generated: 1, nextIntegrity: 'first' });
+    const first = await save();
+    assert.deepEqual(await save(() => assert.fail('duplicate first reply')), first);
+    Object.assign(job, {
+        generated: 2,
+        savedCount: 1,
+        steps: ['first'],
+        revision: first.revision,
+        expectedRevision: undefined,
+        alternatives: [second],
+        reply: undefined,
+        nextIntegrity: 'second',
+    });
+    await save();
+    const { rows } = readChat(dirs, job);
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows[2], user);
+    assert.deepEqual(rows[3].swipes, ['Answer', 'Second']);
+    assert.equal(canReload(rows, job, view), true);
+    assert.equal(
+        canReload(rows, job, {
+            integrity: 'first',
+            history: [...view.history, [false, 'A', 'Answer', 0]],
+            swipes: ['Answer'],
+        }),
+        true
+    );
+});

@@ -87,6 +87,7 @@ export function checkTarget(dirs, job) {
         if (job.expectedRevision === chat.revision) return { ...chat, saved: true };
         if (chat.revision !== job.revision) throw changed();
         if (job.kind === 'swipe' || job.savedCount) validateSwipeTarget(chat.rows);
+        else if (job.kind === 'reply') validateUserTarget(chat.rows);
         return chat;
     }
     if (job.kind === 'swipe') {
@@ -109,18 +110,23 @@ export function checkTarget(dirs, job) {
         return chat;
     }
     const matches = chat.rows.filter((m) => m.extra?.chat_queue?.id === job.id);
+    // A reply to a saved user message owns only the new assistant row.
+    const replyOnly = job.kind === 'reply';
+    const response = matches.at(-1);
+    const validTurn = replyOnly
+        ? matches.length === 1 && response === chat.rows.at(-1) && chat.rows.at(-2)?.is_user === true
+        : matches.length === 2 && matches[0].is_user && matches[0].mes === job.message;
     if (
-        matches.length === 2 &&
-        matches[0].is_user &&
-        !matches[1].is_user &&
-        matches[0].mes === job.message &&
-        matches[1].mes === job.reply &&
+        validTurn &&
+        response.is_user === false &&
+        response.mes === job.reply &&
         (!job.replyCount ||
-            (matches[1].swipes?.length === job.alternatives?.length &&
-                matches[1].swipes.every((text, i) => text === job.alternatives[i].reply)))
+            (response.swipes?.length === job.alternatives?.length &&
+                response.swipes.every((text, i) => text === job.alternatives[i].reply)))
     )
         return { ...chat, saved: true };
     if (matches.length || chat.revision !== job.revision) throw changed();
+    if (replyOnly) validateUserTarget(chat.rows);
     return chat;
 }
 
@@ -174,12 +180,37 @@ export function canReload(rows, job, view) {
             JSON.stringify(last.swipes.slice(0, slots[0])) === JSON.stringify(view.swipes)
         );
     }
+    if (job.kind === 'reply') {
+        const last = rows.at(-1);
+        return (
+            rows.at(-2)?.is_user === true &&
+            last.is_user === false &&
+            last.extra?.chat_queue?.id === job.id &&
+            matchesHistory(rows.slice(1, -1), view.history)
+        );
+    }
     const tail = rows.slice(-2);
     return (
         tail.length === 2 &&
         tail.every((m) => m.extra?.chat_queue?.id === job.id) &&
         matchesHistory(rows.slice(1, -2), view.history)
     );
+}
+
+function validateUserTarget(rows) {
+    const last = rows.at(-1);
+    if (
+        rows.length < 2 ||
+        last.is_user !== true ||
+        last.is_system ||
+        !last.mes?.trim() ||
+        last.extra?.isSmallSys ||
+        last.extra?.tool_invocations?.length ||
+        last.extra?.media?.length ||
+        last.extra?.file ||
+        last.extra?.files?.length
+    )
+        throw new Problem('Open a chat ending with a saved plain text user message.');
 }
 
 function validateSwipeTarget(rows) {
@@ -242,31 +273,29 @@ function appendSwipes(message, job) {
 }
 
 export function turn(job) {
-    const stamp = (t) => new Date(t).toISOString();
+    const choices = job.replyCount ? job.alternatives : [job];
+    const info = replyInfo(job, choices[0]);
+    const response = {
+        name: job.label,
+        is_user: false,
+        is_system: false,
+        ...info,
+        mes: job.reply,
+        swipe_id: 0,
+        swipes: choices.map((choice) => choice.reply),
+        swipe_info: choices.map((choice) => replyInfo(job, choice)),
+    };
+    if (job.kind === 'reply') return [response];
     const user = {
         name: job.user,
         is_user: true,
         is_system: false,
-        send_date: stamp(job.created),
+        send_date: new Date(job.created).toISOString(),
         mes: job.message,
         extra: { chat_queue: { id: job.id }, isSmallSys: false },
     };
     if (job.persona) user.force_avatar = job.persona;
-    const choices = job.replyCount ? job.alternatives : [job];
-    const info = replyInfo(job, choices[0]);
-    return [
-        user,
-        {
-            name: job.label,
-            is_user: false,
-            is_system: false,
-            ...info,
-            mes: job.reply,
-            swipe_id: 0,
-            swipes: choices.map((choice) => choice.reply),
-            swipe_info: choices.map((choice) => replyInfo(job, choice)),
-        },
-    ];
+    return [user, response];
 }
 
 // Native /save awaits a header read before writing. Track that promise even
