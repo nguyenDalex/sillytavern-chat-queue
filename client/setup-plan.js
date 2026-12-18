@@ -23,7 +23,8 @@ export function setupResult(health) {
     if (!health)
         return {
             install: true,
-            message: 'Server plugin unreachable. If already installed, restart SillyTavern and refresh the page.',
+            message:
+                'Server plugin unreachable. If installed, check for enableServerPlugins: true in the active config.yaml, then restart SillyTavern and refresh.',
         };
     if (health.pluginVersion !== clientVersion)
         return {

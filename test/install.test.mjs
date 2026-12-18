@@ -151,6 +151,20 @@ function maintenance(t) {
     return { ...paths, run, site };
 }
 
+test('server installs without configuration remind the owner even when files are already installed', (t) => {
+    const { run } = maintenance(t);
+    for (const args of [['server'], ['server', '--dry-run'], ['both']]) {
+        const result = run(args);
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout, /enableServerPlugins: true.*config\/config\.yaml/);
+    }
+    for (const args of [['client'], ['server', '--uninstall']]) {
+        const result = run(args);
+        assert.equal(result.status, 0, result.stderr);
+        assert.doesNotMatch(result.stdout, /enableServerPlugins: true/);
+    }
+});
+
 test('dry runs, empty input, EOF and declines leave the site unchanged', (t) => {
     const { run, site, server } = maintenance(t);
     const preview = run(['server', '--dry-run']);

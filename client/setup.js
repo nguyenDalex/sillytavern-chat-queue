@@ -57,6 +57,24 @@ function manualSteps(source, scope) {
     return steps;
 }
 
+function dockerConfigStep() {
+    return [
+        el('strong', '', '1. Enable server plugins'),
+        el('div', '', 'Review every plugin in plugins/ first. This setting enables all of them.'),
+        el(
+            'div',
+            '',
+            'In your Compose folder, back up and open config/config.yaml. Change the existing enableServerPlugins line from false to true and save.'
+        ),
+        el('code', 'cq-command', 'enableServerPlugins: true'),
+        el(
+            'div',
+            'cq-diag-note',
+            'If your mounts differ, use the host folder mapped to /home/node/app/config. Keep backups.chat.checkIntegrity enabled. The Docker installer leaves this file unchanged.'
+        ),
+    ];
+}
+
 function instructions() {
     const section = el('div', 'cq-setup-steps');
     const admin = isAdmin();
@@ -124,35 +142,38 @@ function instructions() {
         const command = installCommand(scope, handle, admin, layout.value);
         notice.textContent = '';
         row.hidden = !command;
-        code.hidden = docker && !command;
+        if (docker && !command) {
+            body.replaceChildren(el('div', '', 'For a ZIP or custom layout, select Manual (no terminal).'));
+            return;
+        }
         code.textContent = command ?? 'node install.mjs "/path/to/SillyTavern" server';
         if (docker) {
             directions.textContent =
-                'Review all plugins. Check that enableServerPlugins and backups.chat.checkIntegrity are true in the mounted config.yaml. Mount /home/node/app/plugins to keep the plugin across container replacements. ' +
-                (command
-                    ? 'Run this from the folder with your Compose file. It uses Node.js inside the container. Check the running service name with docker compose ps --services and replace sillytavern in both commands if needed.'
-                    : 'For a ZIP or custom layout, select Manual (no terminal).');
+                'Run from the Compose folder. This uses Node.js inside the container. Check the service name with docker compose ps --services and replace sillytavern in both commands if needed.';
         } else {
             directions.textContent = command
                 ? 'Run this as the server owner in the SillyTavern folder containing server.js.'
                 : 'Review all plugins. Set enableServerPlugins and backups.chat.checkIntegrity to true in config.yaml. From the trusted extracted ZIP, replace the example path with your SillyTavern folder. Install the server component only.';
         }
         review.textContent =
-            (code.hidden ? '' : 'Review the preview and type yes to approve or press Enter to cancel. ') +
-            (docker || !command
-                ? 'The installer leaves configuration unchanged.'
-                : 'Setup backs up config.yaml before enabling plugins.') +
-            ' Plugins have SillyTavern’s file access.';
+            'Review the preview and type yes to approve or press Enter to cancel. ' +
+            (docker
+                ? 'Mount /home/node/app/plugins to keep the plugin across container replacements.'
+                : (command
+                      ? 'Setup backs up config.yaml before enabling plugins.'
+                      : 'The installer leaves configuration unchanged.') +
+                  ' Plugins have SillyTavern’s file access.');
         restart.textContent = docker
             ? 'Run from the same Compose folder after installation.'
             : 'Restart SillyTavern as usual.';
         body.replaceChildren(
-            el('strong', '', '1. Install the server plugin'),
+            ...(docker ? dockerConfigStep() : []),
+            el('strong', '', (docker ? '2' : '1') + '. Install the server plugin'),
             directions,
             code,
             row,
             review,
-            el('strong', '', '2. Restart SillyTavern'),
+            el('strong', '', (docker ? '3' : '2') + '. Restart SillyTavern'),
             restart,
             ...(docker ? [restartCommand] : []),
             verifyNote

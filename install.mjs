@@ -181,6 +181,12 @@ function preview(plan, action) {
         }
     }
     console.log(plan.config ? plan.config.description : 'Configuration unchanged.');
+    if (!action && plan.items.some((item) => item.part === 'server')) {
+        console.log('Before restarting, review all server plugins. This setting enables every plugin.');
+        console.log(
+            'Set enableServerPlugins: true in the active config.yaml (usually ./config/config.yaml on the Docker host).'
+        );
+    }
     if (!plan.changes.length && !plan.config) return console.log('No changes needed.');
     console.log('Backup location', plan.folder);
     console.log('The installer leaves chat and queue files intact. Finish pending jobs before proceeding.');

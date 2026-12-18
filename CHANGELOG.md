@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Make enabling server plugins the first Docker Compose setup step. Show the configuration file and exact setting in the guide, installer preview and troubleshooting instructions.
+
 ## 1.10.1
 
 - Choose Standard, Docker Compose or Manual in the setup guide. Manual setup shows where to copy the server files and links to the matching GitHub source ZIP.

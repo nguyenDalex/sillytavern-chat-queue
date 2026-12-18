@@ -106,9 +106,25 @@ The command installs only `plugins/ChatQueue`. If server plugins are off, it sav
 
 **No host Node.js installation is required for Extension Manager installs.** The setup command uses Node.js inside the running SillyTavern container. If an older guide shows a command starting with `node` and the host says `node: command not found`, use the commands below.
 
-1. Open a terminal in the folder containing your Compose file (for example, `/silly`). Run `docker compose ps --services`. If your running service has another name, replace `sillytavern` in both commands.
-2. Review all plugins and back up the mounted configuration. In `config/config.yaml`, check that `enableServerPlugins` and `backups.chat.checkIntegrity` are true. Enabling plugins affects every server plugin. Check the [volume mappings](#docker-folders), especially the persistent mount for `/home/node/app/plugins`.
-3. Select **Docker Compose** in the setup guide and choose **Copy command**. Run the command for your installation scope from the Compose folder. The examples assume the [standard SillyTavern image and mounts](https://github.com/SillyTavern/SillyTavern/blob/1.19.1/docker/docker-compose.yml).
+#### 1. Enable server plugins
+
+**The Docker installer leaves SillyTavern’s configuration unchanged.** If you already installed the plugin and the guide still says **Waiting for the server plugin**, complete this step and skip to [restart and verify](#3-restart-and-verify).
+
+1. Open the folder containing your Compose file on the Docker host (for example, `/silly`). Review every plugin in `plugins/` before continuing. This setting enables **all** server plugins.
+2. Back up and open **`./config/config.yaml`** in a text editor. For the example above, that’s `/silly/config/config.yaml`. If your [volume mappings](#docker-folders) differ, look for the host folder mapped to `/home/node/app/config`.
+3. Find the existing top-level line `enableServerPlugins: false`. Change it to the following value and save the file. If it’s already true, leave it alone.
+
+   ```yaml
+   enableServerPlugins: true
+   ```
+
+   Edit that line only once. Leave `enableServerPluginsAutoUpdate` alone and keep `backups.chat.checkIntegrity` enabled.
+
+#### 2. Install the server plugin
+
+Check that `/home/node/app/plugins` has a persistent mount. From the Compose folder, run `docker compose ps --services`. If your running service has another name, replace `sillytavern` in the install and restart commands.
+
+Select **Docker Compose** in the setup guide and choose **Copy command**. Run the command for your installation scope from the Compose folder. The examples assume the [standard SillyTavern image and mounts](https://github.com/SillyTavern/SillyTavern/blob/1.19.1/docker/docker-compose.yml).
 
 **Install just for me** (default profile)
 
@@ -122,11 +138,17 @@ docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-
 docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server
 ```
 
-Review the preview and type **yes** to apply. The installer leaves configuration unchanged. After installation, restart the service and leave the guide open to verify the worker.
+Review the preview and type **yes** to apply.
+
+#### 3. Restart and verify
+
+From the Compose folder, restart the service to load the saved configuration and plugin. Replace `sillytavern` with your service name if needed.
 
 ```sh
 docker compose restart sillytavern
 ```
+
+Leave the setup guide open for automatic verification, or refresh and open **Options → Diagnostics**. If the worker is still unreachable, confirm that the mounted `config.yaml` contains `enableServerPlugins: true` and that `plugins/ChatQueue/index.mjs` exists in your plugins mount.
 
 **If the installer cannot be found**, check the installation scope and the volume destinations. The host folder can be named `./extension` or `./extensions` if it maps to `/home/node/app/public/scripts/extensions/third-party`. Keep the container path in the command. For a personal install, use your actual profile handle in place of `default-user`.
 
