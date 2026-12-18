@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.10.3
+
+- Docker Compose now previews and backs up the configuration before enabling server plugins with confirmation. Standard Docker installs use the container’s Node.js runtime.
+- Keep Docker rollback records and configuration backups in the mounted `config/.chat-queue-backups/` folder so they survive container replacement.
+- Stop for review if other plugins would be activated, and explain manual setup for custom or read-only configurations.
+
 ## 1.10.2
 
 - Clarify when Standard setup can enable server plugins automatically and show the exact setting for manual installations.

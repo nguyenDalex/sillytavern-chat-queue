@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { planConfiguration } from './configure.mjs';
+import { dockerStorage, planConfiguration } from './configure.mjs';
 
 const version = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const marker = '.chat-queue-install';
@@ -120,9 +120,10 @@ function plan(site, component, action) {
     if (action !== '--uninstall' && action !== '--rollback')
         checkBrowserCopies(site, native, parts.includes('client'));
     const background = stat(path.join(site, 'plugins', 'SillyTavern-BackgroundGen-Server'))?.isDirectory();
+    const docker = dockerStorage(site, component, action);
     const parent = path.join(site, 'backups');
-    directory(parent);
-    const folder = path.join(parent, 'chat-queue');
+    if (!docker) directory(parent);
+    const folder = docker?.folder ?? path.join(parent, 'chat-queue');
     if (directory(folder)) {
         const info = stat(folder);
         if (process.getuid && (info.uid !== process.getuid() || info.mode & 0o022))
@@ -150,7 +151,7 @@ function plan(site, component, action) {
     }
     const restore = backup?.record.config;
     if (restore && (!native || component !== 'server')) throw Error('Unexpected configuration rollback.');
-    const config = action === '--configure' || restore ? planConfiguration(site, restore) : null;
+    const config = action === '--configure' || restore ? planConfiguration(site, restore, docker) : null;
     const changes = items.filter((item) => fingerprint(item.current) !== fingerprint(item.next));
     return { items, changes, folder, backup, config, background };
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { installCommand, setupResult } from '../client/setup-plan.js';
+import { checkDockerMounts } from '../configure.mjs';
 import { clientVersion } from '../client/report.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -249,13 +250,36 @@ test('confirmation refuses changes made after preview', { timeout: 10000 }, asyn
     assert.equal(fs.readFileSync(path.join(server, 'index.mjs'), 'utf8'), 'edited during preview');
 });
 
-test('Compose runs the installer inside the service for both scopes and leaves mounted config alone', (t) => {
+test('Docker configuration requires separate writable config and plugin mounts without nested overrides', () => {
+    const mount = (name, flags = 'rw', type = 'ext4') =>
+        '41 12 8:1 /host /home/node/app/' + name + ' ' + flags + ',relatime - ' + type + ' /dev/vda rw';
+    const config = mount('config');
+    const plugins = mount('plugins');
+    checkDockerMounts([config, plugins, mount('data')].join('\n'));
+    for (const entries of [
+        [config],
+        [plugins],
+        [plugins, mount('config', 'ro')],
+        [config, mount('plugins', 'ro')],
+        [plugins, mount('config', 'rw', 'tmpfs')],
+        [config, plugins, mount('config/config.yaml')],
+        [config, plugins, mount('config/.chat-queue-backups')],
+        [config, plugins, mount('plugins/ChatQueue')],
+    ])
+        assert.throws(() => checkDockerMounts(entries.join('\n')), /Manual setup/);
+});
+
+test('Compose requests configuration for both scopes and refuses a lookalike layout outside the image', (t) => {
     for (const [scope, prefix] of [
         ['local', 'data/default-user/extensions'],
         ['global', 'public/scripts/extensions/third-party'],
     ]) {
         const { site, server } = maintenance(t);
         fs.writeFileSync(path.join(site, 'server.js'), '');
+        fs.writeFileSync(
+            path.join(site, 'package.json'),
+            JSON.stringify({ name: 'sillytavern', version: '1.19.1' })
+        );
         fs.mkdirSync(path.join(site, 'config'));
         const config = path.join(site, 'config/config.yaml');
         const original = 'enableServerPlugins: false\n';
@@ -267,12 +291,13 @@ test('Compose runs the installer inside the service for both scopes and leaves m
             fs.cpSync(path.join(root, file), path.join(repo, file), { recursive: true });
         const command = installCommand(scope, 'default-user', true, 'docker');
         const exec = 'docker compose exec sillytavern node ';
-        assert.equal(command, exec + './' + prefix + '/sillytavern-chat-queue/install.mjs . server');
-        const res = spawnSync(process.execPath, command.slice(exec.length).split(' '), {
-            cwd: site,
-            input: 'yes\n',
-            encoding: 'utf8',
-        });
+        assert.equal(command, exec + './' + prefix + '/sillytavern-chat-queue/install.mjs . server --configure');
+        const args = command.slice(exec.length).split(' ');
+        const run = (argv) => spawnSync(process.execPath, argv, { cwd: site, input: 'yes\n', encoding: 'utf8' });
+        const rejected = run(args);
+        assert.match(rejected.stderr, /regular config.yaml/);
+        assert.ok(!fs.existsSync(server));
+        const res = run(args.slice(0, -1));
         assert.equal(res.status, 0, res.stderr);
         assert.ok(fs.existsSync(path.join(server, 'index.mjs')));
         assert.equal(fs.readFileSync(config, 'utf8'), original);

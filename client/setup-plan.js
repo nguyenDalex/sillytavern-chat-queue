@@ -16,7 +16,7 @@ export function installCommand(scope, handle, admin, layout = 'native') {
     if (!admin || !source || !['native', 'docker'].includes(layout)) return null;
     // Compose executes Node in the app directory. Host bind-mount names can differ.
     const install = 'node ./' + source + '/install.mjs . server';
-    return layout === 'docker' ? 'docker compose exec sillytavern ' + install : install + ' --configure';
+    return (layout === 'docker' ? 'docker compose exec sillytavern ' : '') + install + ' --configure';
 }
 
 export function setupResult(health) {

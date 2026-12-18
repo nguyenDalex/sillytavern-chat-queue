@@ -543,12 +543,11 @@ test(
         await capture(dialog, 'setup');
         await layout.selectOption('docker');
         const dockerCommand =
-            'docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server';
+            'docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure';
         await page.setViewportSize({ width: 1200, height: 1400 });
-        await dialog.getByText('1. Enable server plugins').waitFor();
-        await dialog.getByText(/open config\/config\.yaml/).waitFor();
+        await dialog.getByText(/--configure backs up config.yaml and sets enableServerPlugins: true/).waitFor();
+        await dialog.getByText(/config\/\.chat-queue-backups/).waitFor();
         assert.deepEqual(await dialog.locator('code').allTextContents(), [
-            'enableServerPlugins: true',
             dockerCommand,
             'docker compose restart sillytavern',
         ]);
@@ -705,8 +704,7 @@ test(
             .waitFor();
         await dialog.getByLabel('Installation type').selectOption('docker');
         assert.deepEqual(await dialog.locator('code').allTextContents(), [
-            'enableServerPlugins: true',
-            'docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server',
+            'docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure',
             'docker compose restart sillytavern',
         ]);
         await site.stop();
