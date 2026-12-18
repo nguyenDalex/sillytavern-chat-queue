@@ -1,4 +1,5 @@
-import { button, el, formActions, iconButton, selectField, swipeField } from './dom.js';
+import { button, el, formActions, iconButton } from './dom.js';
+import { selectField, swipeField } from './select.js';
 import { createDiagnostics } from './diagnostics.js';
 
 function settings(title, submit, saveLabel) {

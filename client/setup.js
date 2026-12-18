@@ -1,7 +1,8 @@
 import { conflictWarnings } from './conflicts.js';
 import { extensionTypes } from '/scripts/extensions.js';
 import { getCurrentUserHandle, isAdmin } from '/scripts/user.js';
-import { actionButton, el, icon, iconButton, selectField } from './dom.js';
+import { actionButton, el, icon, iconButton } from './dom.js';
+import { selectField } from './select.js';
 import { request } from './integration.js';
 import { clientVersion } from './report.js';
 import { installCommand, managerPath, repository, setupResult } from './setup-plan.js';

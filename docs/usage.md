@@ -129,9 +129,11 @@ Completed replies are saved in their original chats, including those you haven�
 
 ### Keyboard and mobile
 
+In a [Chat Queue dropdown](select-open.png), press **Enter** or **Space** to open the list. Use **↑** and **↓**, **Home** and **End**, or type the start of an option. Press **Enter** or **Space** to choose it. **Escape** closes the list and **Tab** moves to the next control. Both keep the previous choice.
+
 **Queue with Enter** is on by default for plain text in eligible chats. Switch it off at the bottom of the queue menu to use SillyTavern's own Enter setting on that browser. The extension leaves commands, attachments, other connection types and modified shortcuts such as **Alt+Enter** (Continue) and **Ctrl+Enter** to SillyTavern. A second queue attempt in a busy chat leaves the unsent draft in the composer.
 
-On a phone, tap the numbered circle to manage the queue. On the narrowest screens the stack icon beside the composer is the Queue button. The mobile keyboard's Send or Return key can queue a message. For a multiline draft on a keyboard without Shift+Enter, switch off **Queue with Enter** and use the on-screen Queue button. The phone needs access to the same SillyTavern server. Your computer's localhost address only works on the computer itself.
+On a phone, [tap a dropdown](select-mobile.png) to open it and scroll through longer lists. Tap the numbered circle to manage the queue. On the narrowest screens the stack icon beside the composer is the Queue button. The mobile keyboard's Send or Return key can queue a message. For a multiline draft on a keyboard without Shift+Enter, switch off **Queue with Enter** and use the on-screen Queue button. The phone needs access to the same SillyTavern server. Your computer's localhost address only works on the computer itself.
 
 One message can be waiting, generating or saving per chat. Two separate chats for the same character count separately. Each user can have up to 20 active items and 40 unresolved items. Retrying an existing item reuses its unresolved slot. A request can run for up to three hours, subject to the model and connection timeouts.
 

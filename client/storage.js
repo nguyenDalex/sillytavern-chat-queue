@@ -1,4 +1,5 @@
-import { actionButton, el, selectField } from './dom.js';
+import { actionButton, el } from './dom.js';
+import { selectField } from './select.js';
 import { request } from './integration.js';
 
 const REFRESH_MS = 5000;
@@ -89,8 +90,8 @@ export function createStorage(dialog, panel, run, onChange) {
     function render(data) {
         current = data;
         renderUsage(data.usage);
-        history.select.value = String(data.history);
-        recovery.select.value = String(data.recovery);
+        history.setValue(data.history);
+        recovery.setValue(data.recovery);
         const recoveryRule = data.recovery
             ? 'New recovery items expire automatically after ' + hours.get(data.recovery) + '.'
             : 'New recovery items stay until resolved or dismissed.';

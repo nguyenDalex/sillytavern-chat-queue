@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Use the same keyboard and touch-friendly dropdowns for installation, generation order, extra swipes and retention settings.
+
 ## 1.10.3
 
 - Docker Compose now previews and backs up the configuration before enabling server plugins with confirmation. Standard Docker installs use the container’s Node.js runtime.

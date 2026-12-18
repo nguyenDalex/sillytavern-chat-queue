@@ -1,4 +1,5 @@
-import { el, formActions, icon, swipeField } from './dom.js';
+import { el, formActions, icon } from './dom.js';
+import { swipeField } from './select.js';
 import { swipeTarget } from './integration.js';
 
 // Keep the last-response action separate from the new-message swipe picker.
@@ -23,11 +24,11 @@ export function addSwipeAction(submit) {
         if (!target) return;
         const dialog = el('dialog', 'cq-review cq-editor');
         dialog.setAttribute('aria-label', 'Queue swipes for last reply');
-        const { label, select: count } = swipeField(3);
+        const { label, select: count, setValue } = swipeField(3);
         const key = 'chat-queue.swipes.v1';
         try {
             const value = localStorage.getItem(key);
-            if (value && Array.from(count.options).some((option) => option.value === value)) count.value = value;
+            if (value) setValue(value);
         } catch {
             /* Session only */
         }

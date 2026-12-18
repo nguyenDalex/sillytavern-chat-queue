@@ -37,22 +37,43 @@ async function open(browser, url, mobile = false) {
     return page;
 }
 
+async function pickOption(field, value) {
+    const click = (await field.evaluate(() => navigator.maxTouchPoints > 0)) ? 'tap' : 'click';
+    await field[click]();
+    const list = field.locator('..').getByRole('listbox');
+    await list.waitFor();
+    const box = await list.boundingBox();
+    const viewport = field.page().viewportSize();
+    assert.ok(
+        box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= viewport.width + 1 &&
+            box.y + box.height <= viewport.height + 1
+    );
+    assert.equal(await list.getByRole('option', { selected: true }).count(), 1);
+    await list.locator('[data-value="' + value + '"]')[click]();
+    await list.waitFor({ state: 'hidden' });
+}
+
 // Catch theme or dialog overrides that change otherwise identical controls.
 async function checkControls(dialog) {
-    const controls = await dialog.locator('select:visible, button.cq-control:visible').evaluateAll((elements) =>
-        elements.map((el) => {
-            const css = getComputedStyle(el);
-            return {
-                name: el.getAttribute('aria-label'),
-                height: el.getBoundingClientRect().height,
-                radius: css.borderRadius,
-                border: css.borderTopWidth,
-                dropdown: el.tagName === 'SELECT',
-                arrow: css.backgroundImage.includes('svg') && css.backgroundSize === '16px 16px',
-                fits: el.scrollWidth <= el.clientWidth + 1,
-            };
-        })
-    );
+    assert.equal(await dialog.locator('select').count(), 0);
+    const controls = await dialog
+        .locator('button.cq-select:visible, button.cq-control:visible')
+        .evaluateAll((elements) =>
+            elements.map((el) => {
+                const css = getComputedStyle(el);
+                return {
+                    name: el.getAttribute('aria-label'),
+                    height: el.getBoundingClientRect().height,
+                    radius: css.borderRadius,
+                    border: css.borderTopWidth,
+                    dropdown: el.getAttribute('role') === 'combobox',
+                    arrow: !!el.querySelector('.fa-chevron-down'),
+                    fits: el.scrollWidth <= el.clientWidth + 1,
+                };
+            })
+        );
     assert.ok(controls.some((c) => c.dropdown));
     assert.ok(controls.some((c) => !c.dropdown));
     for (const c of controls) {
@@ -112,10 +133,21 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.locator('#cq-badge').click();
     assert.equal(await page.locator('#cq-menu .fa-gear').count(), 0);
     await page.getByRole('button', { name: 'Queue options' }).click();
-    const order = page.getByLabel('Generation order');
-    await order.selectOption('1');
+    const order = page.getByRole('combobox', { name: 'Generation order' });
+    await order.press('Enter');
+    const listbox = page.getByRole('listbox');
+    await listbox.waitFor();
+    await order.press('ArrowDown');
+    assert.equal(await order.getAttribute('value'), '0');
+    await order.press('Escape');
+    await listbox.waitFor({ state: 'hidden' });
+    assert.equal(await order.getAttribute('value'), '0');
+    assert.ok(await order.evaluate((el) => document.activeElement === el));
+    await order.press('Space');
+    await order.press('End');
+    await order.press('Enter');
     await checkControls(page.locator('dialog.cq-tabbed'));
-    assert.ok(await order.evaluate((el) => getComputedStyle(el).backgroundImage.includes('svg')));
+    assert.equal(await order.textContent(), 'First replies first');
     assert.equal(await page.locator('.cq-diag-list').count(), 0);
     const general = page.getByRole('tab', { name: 'General' });
     const diagnosticTab = page.getByRole('tab', { name: 'Diagnostics' });
@@ -123,7 +155,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.getByText('Checks complete.').waitFor();
     await checkControls(page.locator('dialog.cq-tabbed'));
     await diagnosticTab.press('ArrowLeft');
-    assert.equal(await order.inputValue(), '1');
+    assert.equal(await order.getAttribute('value'), '1');
     assert.equal(await page.getByRole('button', { name: 'Clear data now' }).count(), 0);
     const polls = [];
     const watchStorage = (req) => {
@@ -140,11 +172,6 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.getByRole('tab', { name: 'Diagnostics', selected: true }).waitFor();
     page.off('request', watchStorage);
     assert.equal(polls.length, 1);
-    assert.ok(
-        await page
-            .getByLabel('Recovery window')
-            .evaluate((el) => getComputedStyle(el).backgroundImage.includes('svg'))
-    );
     if (process.env.CAPTURE_DIR) {
         const viewport = page.viewportSize();
         await page.setViewportSize({ ...viewport, height: 1160 });
@@ -174,17 +201,17 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     fs.renameSync(duplicate, path.join(site.root, 'retired-client'));
     await page.getByRole('button', { name: 'Run checks' }).click();
     await page.getByText('Checks complete.').waitFor();
-    const historySelect = page.getByLabel('History retention');
-    assert.equal(await historySelect.inputValue(), '0');
+    const historySelect = page.getByRole('combobox', { name: 'History retention' });
+    assert.equal(await historySelect.getAttribute('value'), '0');
     page.once('dialog', (dialog) => dialog.dismiss());
-    await historySelect.selectOption('24');
-    assert.equal(await historySelect.inputValue(), '0');
+    await pickOption(historySelect, '24');
+    assert.equal(await historySelect.getAttribute('value'), '0');
     page.once('dialog', (dialog) => dialog.accept());
-    await historySelect.selectOption('168');
+    await pickOption(historySelect, '168');
     await page.getByText('History retention saved.').waitFor();
-    const windowSelect = page.getByLabel('Recovery window');
-    assert.equal(await windowSelect.inputValue(), '24');
-    await windowSelect.selectOption('168');
+    const windowSelect = page.getByRole('combobox', { name: 'Recovery window' });
+    assert.equal(await windowSelect.getAttribute('value'), '24');
+    await pickOption(windowSelect, '168');
     await page.getByText(/Saved. Applies to future/).waitFor();
     await page.getByRole('button', { name: 'Run checks' }).click();
     await page.getByText('Checks complete.').waitFor();
@@ -228,17 +255,17 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await capture(mobile, 'mobile');
     await diagnostics(mobile, 'tap');
     await mobile.getByText('Checks complete.').waitFor();
-    assert.equal(await mobile.getByLabel('History retention').inputValue(), '168');
+    assert.equal(await mobile.getByRole('combobox', { name: 'History retention' }).getAttribute('value'), '168');
     await mobile.getByText('Pending (3)', { exact: true }).waitFor();
     await mobile.setViewportSize({ width: 320, height: 700 });
     await checkControls(mobile.locator('dialog.cq-tabbed'));
-    await mobile.getByLabel('History retention').selectOption('0');
+    await pickOption(mobile.getByRole('combobox', { name: 'History retention' }), '0');
     await mobile.getByText('History retention saved.').waitFor();
     mobile.once('dialog', (dialog) => dialog.accept());
-    await mobile.getByLabel('History retention').selectOption('168');
+    await pickOption(mobile.getByRole('combobox', { name: 'History retention' }), '168');
     await mobile.getByText('History retention saved.').waitFor();
-    assert.equal(await mobile.getByLabel('Recovery window').inputValue(), '168');
-    await mobile.getByLabel('Recovery window').selectOption('1');
+    assert.equal(await mobile.getByRole('combobox', { name: 'Recovery window' }).getAttribute('value'), '168');
+    await pickOption(mobile.getByRole('combobox', { name: 'Recovery window' }), '1');
     await mobile.getByText(/Saved. Applies to future/).waitFor();
     assert.ok(
         await mobile
@@ -340,7 +367,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.getByRole('button', { name: 'Mark all read' }).waitFor({ state: 'detached' });
     await diagnostics(reopened, 'click');
     await reopened.getByText('History (3)', { exact: true }).waitFor();
-    const watch = reopened.getByLabel('Recovery window');
+    const watch = reopened.getByRole('combobox', { name: 'Recovery window' });
     await watch.focus();
     const auto = reopened.waitForResponse(
         (r) => r.url().endsWith('/chat-queue/storage') && r.request().postDataJSON().usageOnly
@@ -380,8 +407,8 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await diagnostics(reopened, 'click');
     const clear = reopened.getByRole('button', { name: 'Clear data now', exact: true });
     await clear.waitFor();
-    assert.equal(await reopened.getByLabel('Recovery window').inputValue(), '1');
-    assert.equal(await reopened.getByLabel('History retention').inputValue(), '168');
+    assert.equal(await reopened.getByRole('combobox', { name: 'Recovery window' }).getAttribute('value'), '1');
+    assert.equal(await reopened.getByRole('combobox', { name: 'History retention' }).getAttribute('value'), '168');
     await reopened.getByText('History (2)', { exact: true }).waitFor();
     // SillyTavern renders the new swipe before its debounced chat save reaches disk.
     await until(() => site.rows(examples[0])[3]?.swipe_id === 1, 'native swipe selection saved');
@@ -402,7 +429,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await answerClear(true);
     await reopened.getByText(/Queue data cleared/).waitFor();
     await reopened.getByText('History (0)', { exact: true }).waitFor();
-    assert.equal(await reopened.getByLabel('History retention').inputValue(), '168');
+    assert.equal(await reopened.getByRole('combobox', { name: 'History retention' }).getAttribute('value'), '168');
     await reopened.locator('.cq-completed').first().waitFor({ state: 'detached' });
     assert.deepEqual(examples.map(site.rows), savedChats);
     await reopened.getByRole('button', { name: 'Close options' }).click();
@@ -464,7 +491,20 @@ test(
         await page.locator('.cq-strip.cq-held').waitFor();
         await page.locator('#extensionsMenuButton').click();
         await page.locator('#cq-wand-swipes').click();
-        await page.getByLabel('Extra swipes', { exact: true }).selectOption('2');
+        const count = page.getByRole('combobox', { name: 'Extra swipes' });
+        await count.press('End');
+        const last = page.getByRole('option', { name: '10 extra swipes' });
+        assert.ok(
+            await last.evaluate((item) => {
+                const menu = item.parentElement.getBoundingClientRect();
+                const rect = item.getBoundingClientRect();
+                return rect.top >= menu.top && rect.bottom <= menu.bottom;
+            })
+        );
+        await count.press('Tab');
+        assert.equal(await count.getAttribute('aria-expanded'), 'false');
+        assert.equal(await count.getAttribute('value'), '3');
+        await pickOption(count, '2');
         await page.getByRole('button', { name: 'Add swipes' }).click();
         await page.locator('.cq-strip').filter({ hasText: 'Swipes queued' }).waitFor();
         await field.fill('Keep this draft');
@@ -536,12 +576,16 @@ test(
         const command =
             'node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure';
         assert.equal(await dialog.locator('code').textContent(), command);
-        const layout = dialog.getByLabel('Installation type');
+        const layout = dialog.getByRole('combobox', { name: 'Installation type' });
         await page.setViewportSize({ width: 1200, height: 1100 });
         await dialog.getByText('Waiting for the server plugin…').waitFor();
         await dialog.getByText(/--configure backs up config.yaml and sets enableServerPlugins: true/).waitFor();
         await capture(dialog, 'setup');
-        await layout.selectOption('docker');
+        await layout.click();
+        await capture(dialog, 'select-open');
+        await dialog.getByText('Set up Chat Queue', { exact: true }).click();
+        assert.equal(await layout.getAttribute('aria-expanded'), 'false');
+        await pickOption(layout, 'docker');
         const dockerCommand =
             'docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure';
         await page.setViewportSize({ width: 1200, height: 1400 });
@@ -564,7 +608,7 @@ test(
         assert.equal(await page.evaluate(() => window.copied), dockerCommand);
         await page.setViewportSize({ width: 320, height: 650 });
         assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
-        await layout.selectOption('manual');
+        await pickOption(layout, 'manual');
         await dialog
             .getByText('data/default-user/extensions/sillytavern-chat-queue/server/', { exact: true })
             .waitFor();
@@ -578,7 +622,9 @@ test(
         assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
         await page.setViewportSize({ width: 1200, height: 1300 });
         await capture(dialog, 'manual-setup');
-        await layout.selectOption('native');
+        await layout.press('s');
+        await layout.press('Enter');
+        assert.equal(await layout.textContent(), 'Standard');
         await page.setViewportSize({ width: 1200, height: 800 });
         await dialog.getByRole('button', { name: 'Copy command' }).click();
         assert.equal(await page.evaluate(() => window.copied), command);
@@ -698,11 +744,11 @@ test(
         const command =
             'node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure';
         assert.equal(await dialog.locator('code').textContent(), command);
-        await dialog.getByLabel('Installation type').selectOption('manual');
+        await pickOption(dialog.getByRole('combobox', { name: 'Installation type' }), 'manual');
         await dialog
             .getByText('public/scripts/extensions/third-party/sillytavern-chat-queue/server/', { exact: true })
             .waitFor();
-        await dialog.getByLabel('Installation type').selectOption('docker');
+        await pickOption(dialog.getByRole('combobox', { name: 'Installation type' }), 'docker');
         assert.deepEqual(await dialog.locator('code').allTextContents(), [
             'docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure',
             'docker compose restart sillytavern',
@@ -749,13 +795,13 @@ test(
         await select(page, examples[0]);
         await page.locator('#cq-badge').tap();
         await diagnostics(page, 'tap');
-        const history = page.getByLabel('History retention');
+        const history = page.getByRole('combobox', { name: 'History retention' });
         await history.waitFor();
         page.once('dialog', (d) => d.dismiss());
-        await history.selectOption({ label: 'No history' });
-        assert.equal(await history.inputValue(), '0');
+        await pickOption(history, '-1');
+        assert.equal(await history.getAttribute('value'), '0');
         page.once('dialog', (d) => d.accept());
-        await history.selectOption({ label: 'No history' });
+        await pickOption(history, '-1');
         await page.getByText('History retention saved.').waitFor();
         await page.getByRole('button', { name: 'Preview report' }).tap();
         assert.equal(await page.evaluate(() => window.copied), undefined);
@@ -773,19 +819,19 @@ test(
         await field.fill('');
         await page.locator('#cq-badge').tap();
         await page.getByRole('button', { name: 'Queue options' }).tap();
-        await page.getByLabel('Generation order').selectOption('1');
+        await pickOption(page.getByRole('combobox', { name: 'Generation order' }), '1');
         await page.getByRole('button', { name: 'Save options' }).tap();
         await page.getByRole('button', { name: 'Close queue' }).tap();
         await page.locator('#extensionsMenuButton').tap();
         await page.locator('#cq-wand-swipes').tap();
-        await page.getByLabel('Extra swipes', { exact: true }).selectOption('2');
+        await pickOption(page.getByRole('combobox', { name: 'Extra swipes' }), '2');
         await page.getByRole('button', { name: 'Add swipes' }).tap();
         await page.locator('#chat .swipes-counter').filter({ hasText: '1/3' }).waitFor();
         await page.locator('#cq-badge').tap();
         await page.getByText('Your queue is empty').waitFor();
         await diagnostics(page, 'tap');
         await page.getByText('History (0)', { exact: true }).waitFor();
-        assert.equal(await history.inputValue(), '-1');
+        assert.equal(await history.getAttribute('value'), '-1');
         assert.equal(site.rows(examples[0])[3].swipes.length, 3);
     }
 );
@@ -816,7 +862,7 @@ test(
         const dialog = page.locator('dialog.cq-job-settings');
         assert.equal(await dialog.getByLabel('Schedule', { exact: true }).count(), 0);
         assert.equal(await dialog.locator('input[type="datetime-local"]').count(), 0);
-        await dialog.getByLabel('Generation order').selectOption('1');
+        await pickOption(dialog.getByRole('combobox', { name: 'Generation order' }), '1');
         await dialog.getByRole('checkbox').check();
         await dialog
             .getByRole('checkbox')
@@ -839,7 +885,11 @@ test(
         await rows.nth(2).getByRole('button', { name: 'Generate next' }).tap();
         await rows.first().filter({ hasText: 'Piper' }).waitFor();
         await rows.nth(1).getByRole('button', { name: 'Adjust swipes' }).tap();
-        await dialog.getByLabel('Extra swipes').selectOption('1');
+        const extras = dialog.getByRole('combobox', { name: 'Extra swipes' });
+        await extras.tap();
+        await capture(page, 'select-mobile');
+        await extras.tap();
+        await pickOption(extras, '1');
         await checkControls(dialog);
         await capture(dialog, 'adjust');
         await tap('Save count');
@@ -878,7 +928,7 @@ test(
         await until(() => site.calls.length === 1, 'priority generation');
         assert.match(JSON.stringify(site.calls[0]), /first line/);
         await page.locator('.cq-running').getByRole('button', { name: 'Adjust swipes' }).tap();
-        await dialog.getByLabel('Extra swipes').selectOption('3');
+        await pickOption(dialog.getByRole('combobox', { name: 'Extra swipes' }), '3');
         await tap('Save count');
         await dialog.waitFor({ state: 'hidden' });
         await tap('Pause queue');
@@ -889,7 +939,7 @@ test(
         assert.equal(site.calls.length, 1);
         assert.equal(site.rows(examples[2])[3].swipes.length, 1);
         await tap('Queue options');
-        assert.equal(await dialog.getByLabel('Generation order').inputValue(), '1');
+        assert.equal(await dialog.getByRole('combobox', { name: 'Generation order' }).getAttribute('value'), '1');
         assert.ok(await dialog.getByRole('checkbox').isChecked());
         assert.equal(await dialog.getByRole('combobox').count(), 1);
         await tap('Cancel');
