@@ -4,7 +4,58 @@ import { getCurrentUserHandle, isAdmin } from '/scripts/user.js';
 import { actionButton, el, icon, iconButton, selectField } from './dom.js';
 import { request } from './integration.js';
 import { clientVersion } from './report.js';
-import { installCommand, repository, setupResult } from './setup-plan.js';
+import { installCommand, managerPath, repository, setupResult } from './setup-plan.js';
+
+const project = 'https://github.com/nguyenDalex/' + repository;
+
+function manualSteps(source, scope) {
+    const archive = el('a', 'cq-source-link', 'GitHub source ZIP · v' + clientVersion);
+    archive.href = project + '/archive/refs/tags/v' + clientVersion + '.zip';
+    archive.target = '_blank';
+    archive.rel = 'noopener noreferrer';
+    const steps = [el('strong', '', '1. Find the server files')];
+    if (source) {
+        steps.push(
+            el('div', '', 'Open this folder in your installed extension'),
+            el('code', 'cq-command', source + '/server/')
+        );
+        if (scope === 'global')
+            steps.push(
+                el(
+                    'div',
+                    'cq-diag-note',
+                    'On a Docker host, look in your extensions mount for ' + repository + '/server/.'
+                )
+            );
+        steps.push(el('div', '', 'If you can’t access that folder, extract server/ from the matching ZIP.'));
+    } else {
+        steps.push(
+            el('div', '', 'Extract the matching ZIP and open server/. The browser extension is already installed.')
+        );
+    }
+    steps.push(
+        archive,
+        el('strong', '', '2. Copy the files'),
+        el(
+            'div',
+            '',
+            'Copy the contents of server/ into plugins/ChatQueue/. Check that index.mjs sits directly inside ChatQueue.'
+        ),
+        el('code', 'cq-command', 'plugins/ChatQueue/index.mjs'),
+        el(
+            'div',
+            'cq-diag-note',
+            'Use the mounted plugins folder for Docker. Back up an existing installation before updating. Manual copies have no installer rollback.'
+        ),
+        el('strong', '', '3. Enable plugins and restart'),
+        el(
+            'div',
+            '',
+            'Review all plugins. Set enableServerPlugins and backups.chat.checkIntegrity to true in the active config.yaml. Restart SillyTavern from your server or hosting panel.'
+        )
+    );
+    return steps;
+}
 
 function instructions() {
     const section = el('div', 'cq-setup-steps');
@@ -23,10 +74,19 @@ function instructions() {
         );
         return section;
     }
-    const { label: picker, select: layout } = selectField('Installation type', [
-        ['native', 'Standard'],
-        ['docker', 'Docker Compose'],
-    ]);
+    const handle = getCurrentUserHandle();
+    const source = managerPath(scope, handle);
+    const { label: picker, select: layout } = selectField(
+        'Installation type',
+        [
+            ['native', 'Standard'],
+            ['docker', 'Docker Compose'],
+            ['manual', 'Manual (no terminal)'],
+        ],
+        source ? 'native' : 'manual'
+    );
+    const body = el('div', 'cq-setup-body');
+    section.append(picker, body);
     const directions = el('div', '');
     const code = el('code', 'cq-command');
     const copy = actionButton('Copy command', { glyph: 'copy' });
@@ -50,9 +110,18 @@ function instructions() {
     const review = el('div', 'cq-diag-note');
     const restart = el('div', '');
     const restartCommand = el('code', 'cq-command', 'docker compose restart sillytavern');
+    const verifyNote = el(
+        'div',
+        'cq-diag-note',
+        'Keep this guide open for automatic verification. Refresh and sign back in if your session expires.'
+    );
     function updateLayout() {
+        if (layout.value === 'manual') {
+            body.replaceChildren(...manualSteps(source, scope), verifyNote);
+            return;
+        }
         const docker = layout.value === 'docker';
-        const command = installCommand(scope, getCurrentUserHandle(), admin, layout.value);
+        const command = installCommand(scope, handle, admin, layout.value);
         notice.textContent = '';
         row.hidden = !command;
         code.hidden = docker && !command;
@@ -62,7 +131,7 @@ function instructions() {
                 'Review all plugins. Check that enableServerPlugins and backups.chat.checkIntegrity are true in the mounted config.yaml. Mount /home/node/app/plugins to keep the plugin across container replacements. ' +
                 (command
                     ? 'Run this from the folder with your Compose file. It uses Node.js inside the container. Check the running service name with docker compose ps --services and replace sillytavern in both commands if needed.'
-                    : 'For a ZIP or custom layout, follow Docker & manual setup below.');
+                    : 'For a ZIP or custom layout, select Manual (no terminal).');
         } else {
             directions.textContent = command
                 ? 'Run this as the server owner in the SillyTavern folder containing server.js.'
@@ -77,24 +146,18 @@ function instructions() {
         restart.textContent = docker
             ? 'Run from the same Compose folder after installation.'
             : 'Restart SillyTavern as usual.';
-        if (!docker) restartCommand.remove();
-        else restart.after(restartCommand);
+        body.replaceChildren(
+            el('strong', '', '1. Install the server plugin'),
+            directions,
+            code,
+            row,
+            review,
+            el('strong', '', '2. Restart SillyTavern'),
+            restart,
+            ...(docker ? [restartCommand] : []),
+            verifyNote
+        );
     }
-    section.append(
-        picker,
-        el('strong', '', '1. Install the server plugin'),
-        directions,
-        code,
-        row,
-        review,
-        el('strong', '', '2. Restart SillyTavern'),
-        restart,
-        el(
-            'div',
-            'cq-diag-note',
-            'Keep this guide open for automatic verification. Refresh and sign back in if your session expires.'
-        )
-    );
     layout.onchange = updateLayout;
     updateLayout();
     return section;
@@ -116,8 +179,8 @@ export function showSetup(showGuide = false) {
     const status = el('div', 'cq-setup-status');
     status.setAttribute('role', 'status');
     const actions = el('div', 'cq-diag-actions');
-    const guide = el('a', '', 'Docker & manual setup');
-    guide.href = 'https://github.com/nguyenDalex/sillytavern-chat-queue#manual-setup';
+    const guide = el('a', '', 'Installation guide');
+    guide.href = project + '#install';
     guide.target = '_blank';
     guide.rel = 'noopener noreferrer';
     const verify = actionButton('Verify setup', { glyph: 'rotate', variant: 'primary' });

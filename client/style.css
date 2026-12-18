@@ -1033,6 +1033,11 @@ dialog.cq-setup {
     margin: 16px 0 12px;
     padding: 16px 0;
 }
+.cq-setup-body {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+}
 .cq-setup-steps strong {
     font-size: 15px;
 }
@@ -1057,6 +1062,7 @@ dialog.cq-setup {
     color: var(--cq-warn);
     font-size: 13px;
 }
+.cq-setup .cq-source-link,
 .cq-setup .cq-diag-actions a {
     display: inline-flex;
     align-items: center;
@@ -1066,6 +1072,7 @@ dialog.cq-setup {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
+.cq-setup .cq-source-link { color: var(--cq-accent); }
 .cq-setup .cq-diag-actions button {
     flex: 0 0 auto;
 }

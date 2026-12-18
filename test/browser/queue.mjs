@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { clientVersion } from '../../client/report.js';
 import { examples, fixture, until, extensionUrl } from './fixture.mjs';
 
 // Optional captures always come from this disposable profile.
@@ -556,6 +557,19 @@ test(
         assert.equal(await page.evaluate(() => window.copied), dockerCommand);
         await page.setViewportSize({ width: 320, height: 650 });
         assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
+        await layout.selectOption('manual');
+        await dialog
+            .getByText('data/default-user/extensions/sillytavern-chat-queue/server/', { exact: true })
+            .waitFor();
+        await dialog.getByText('plugins/ChatQueue/index.mjs', { exact: true }).waitFor();
+        assert.equal(await dialog.getByRole('button', { name: 'Copy command' }).count(), 0);
+        assert.equal(
+            await dialog.getByRole('link', { name: /GitHub source ZIP/ }).getAttribute('href'),
+            extensionUrl + '/archive/refs/tags/v' + clientVersion + '.zip'
+        );
+        assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
+        await page.setViewportSize({ width: 1200, height: 1300 });
+        await capture(dialog, 'manual-setup');
         await layout.selectOption('native');
         await page.setViewportSize({ width: 1200, height: 800 });
         await dialog.getByRole('button', { name: 'Copy command' }).click();
@@ -676,6 +690,10 @@ test(
         const command =
             'node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure';
         assert.equal(await dialog.locator('code').textContent(), command);
+        await dialog.getByLabel('Installation type').selectOption('manual');
+        await dialog
+            .getByText('public/scripts/extensions/third-party/sillytavern-chat-queue/server/', { exact: true })
+            .waitFor();
         await dialog.getByLabel('Installation type').selectOption('docker');
         assert.equal(
             await dialog.locator('code').first().textContent(),

@@ -2,19 +2,21 @@ import { clientVersion, checks } from './report.js';
 
 export const repository = 'sillytavern-chat-queue';
 
-// Only construct commands for a known checkout in a standard location.
-// Never paste a server-supplied path, untrusted handle or URL into a shell.
+// Only use a known checkout and a safe profile name for paths and commands.
+export function managerPath(scope, handle) {
+    if (scope === 'global') return 'public/scripts/extensions/third-party/' + repository;
+    if (scope === 'local' && typeof handle === 'string' && /^[a-zA-Z0-9_-]+$/.test(handle)) {
+        return 'data/' + handle + '/extensions/' + repository;
+    }
+    return null;
+}
+
 export function installCommand(scope, handle, admin, layout = 'native') {
-    if (!admin || !['native', 'docker'].includes(layout)) return null;
-    const docker = layout === 'docker';
-    let prefix;
-    if (scope === 'global') prefix = 'public/scripts/extensions/third-party';
-    else if (scope === 'local' && typeof handle === 'string' && /^[a-zA-Z0-9_-]+$/.test(handle)) {
-        prefix = 'data/' + handle + '/extensions';
-    } else return null;
+    const source = managerPath(scope, handle);
+    if (!admin || !source || !['native', 'docker'].includes(layout)) return null;
     // Compose executes Node in the app directory. Host bind-mount names can differ.
-    const install = 'node ./' + prefix + '/' + repository + '/install.mjs . server';
-    return docker ? 'docker compose exec sillytavern ' + install : install + ' --configure';
+    const install = 'node ./' + source + '/install.mjs . server';
+    return layout === 'docker' ? 'docker compose exec sillytavern ' + install : install + ' --configure';
 }
 
 export function setupResult(health) {

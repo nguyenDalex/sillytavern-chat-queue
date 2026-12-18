@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.10.1
 
+- Choose Standard, Docker Compose or Manual in the setup guide. Manual setup shows where to copy the server files and links to the matching GitHub source ZIP.
+- Use GitHub’s **Source code (zip)** for standalone installs. Existing Extension Manager installs already include the server files.
 - Run Docker Compose setup through the running SillyTavern container so Extension Manager users can install the server plugin without installing Node.js on the host.
 
 ## 1.10.0
