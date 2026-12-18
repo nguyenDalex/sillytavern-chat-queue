@@ -1,5 +1,5 @@
 import { changeSwipes } from './queue-options.js';
-import { button, el, icon } from './dom.js';
+import { actionButton, button, el, icon, iconButton } from './dom.js';
 import { bindTooltips } from './tooltips.js';
 import { bindReordering } from './drag.js';
 import { context } from './integration.js';
@@ -32,7 +32,7 @@ function createRow(job, waiting, handlers) {
     if (saved) title.append(meta);
     else controls.append(meta);
     function control(actionName, tip, glyph, handler) {
-        const b = button('cq-icon', tip, glyph);
+        const b = iconButton(tip, glyph);
         b.dataset.key = actionName;
         b.onclick =
             handler ??
@@ -123,7 +123,7 @@ function emptyState(offline) {
         )
     );
     if (offline) {
-        const setup = button('cq-control', 'Set up server plugin', null, 'Set up server plugin');
+        const setup = actionButton('Set up server plugin');
         setup.onclick = showSetup;
         empty.append(setup);
     }
@@ -141,7 +141,7 @@ function appendHistoryHeading(fragment, history, handlers) {
     }
     const clear = button('cq-link', 'Clear history', null, 'Clear history');
     clear.onclick = () => handlers.action('clear');
-    const info = button('cq-icon', 'What does Clear history remove?', 'circle-info');
+    const info = iconButton('What does Clear history remove?', 'circle-info');
     info.removeAttribute('title');
     info.dataset.tip =
         'Completed replies are saved in their original chats. A blue dot means unread. ' +

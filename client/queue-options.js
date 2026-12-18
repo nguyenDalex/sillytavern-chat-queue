@@ -1,14 +1,6 @@
-import { button, el } from './dom.js';
+import { button, el, formActions, iconButton, selectField, swipeField } from './dom.js';
 import { createDiagnostics } from './diagnostics.js';
 import { clock } from './state.js';
-
-function picker(label, entries, selected) {
-    const field = el('select', 'cq-option-field');
-    field.setAttribute('aria-label', label);
-    for (const [value, text] of entries) field.add(new Option(text, value));
-    field.value = String(selected);
-    return field;
-}
 
 function settings(title, submit, saveLabel) {
     const dialog = el('dialog', 'cq-review cq-editor cq-job-settings');
@@ -16,10 +8,7 @@ function settings(title, submit, saveLabel) {
     const fields = el('div', 'cq-fields');
     const error = el('div', 'cq-problem');
     error.setAttribute('role', 'alert');
-    const actions = el('div', 'cq-edit-actions');
-    const cancel = button('cq-control', 'Cancel', null, 'Cancel');
-    const save = button('cq-control cq-save', saveLabel, null, saveLabel);
-    actions.append(cancel, save);
+    const { actions, cancel, save } = formActions(saveLabel);
     const heading = el('div', 'cq-diag-line');
     heading.append(el('strong', '', title));
     const body = el('div', 'cq-settings-body');
@@ -46,7 +35,7 @@ function settings(title, submit, saveLabel) {
 
 function addTabs({ dialog, heading, body, save }, available, refresh) {
     dialog.classList.add('cq-diagnostics', 'cq-tabbed');
-    const close = button('cq-link', 'Close options', 'xmark');
+    const close = iconButton('Close options', 'xmark');
     heading.append(close);
 
     const tabs = el('div', 'cq-tabs');
@@ -99,7 +88,7 @@ function addTabs({ dialog, heading, body, save }, available, refresh) {
 }
 
 export function queueOptions(view, update, refresh) {
-    const mode = picker(
+    const mode = selectField(
         'Generation order',
         [
             [0, 'Complete each chat'],
@@ -112,7 +101,7 @@ export function queueOptions(view, update, refresh) {
     retry.checked = view.autoRetry;
     const label = el('label', 'cq-retry');
     label.append(retry, 'Retry temporary connection failures');
-    const starts = picker(
+    const starts = selectField(
         'Start time',
         [
             [
@@ -131,18 +120,18 @@ export function queueOptions(view, update, refresh) {
         ],
         'keep'
     );
-    const date = el('input', 'cq-option-field');
+    const date = el('input', 'cq-input');
     date.type = 'datetime-local';
     date.setAttribute('aria-label', 'Custom start time');
     date.hidden = true;
-    starts.onchange = () => {
-        date.hidden = starts.value !== 'custom';
+    starts.select.onchange = () => {
+        date.hidden = starts.select.value !== 'custom';
     };
     const form = settings(
         'Queue options',
         async () => {
-            const values = { rounds: mode.value === '1', autoRetry: retry.checked };
-            const choice = starts.value;
+            const values = { rounds: mode.select.value === '1', autoRetry: retry.checked };
+            const choice = starts.select.value;
             if (choice === 'pause') values.resumeAt = null;
             else if (choice !== 'keep') {
                 const now = Date.now();
@@ -162,15 +151,13 @@ export function queueOptions(view, update, refresh) {
         'Save options'
     );
     form.fields.append(
-        el('b', '', 'Generation order'),
-        mode,
+        mode.label,
         el(
             'p',
             'cq-edit-hint',
             'Choose First replies first to save each choice and rotate between chats. Batches already started keep their mode.'
         ),
-        el('b', '', 'Start time'),
-        starts,
+        starts.label,
         date,
         el(
             'p',
@@ -191,20 +178,15 @@ export function queueOptions(view, update, refresh) {
 export function changeSwipes(job, update) {
     const previous = job.swipeCount ?? job.replyCount ?? 1;
     const start = (job.generated ?? 0) + 1;
-    const choices = [];
-    for (let count = start; count <= 10; count++) {
-        const extra = job.kind === 'swipe' ? count : count - 1;
-        choices.push([count, extra + ' extra swipe' + (extra === 1 ? '' : 's')]);
-    }
-    const field = picker('Extra swipes', choices, previous);
+    const { label, select } = swipeField(previous, start, job.kind !== 'swipe');
     const { fields, show } = settings(
         'Adjust swipes',
-        () => update('resize', job.id, { count: Number(field.value), previous }),
+        () => update('resize', job.id, { count: Number(select.value), previous }),
         'Save count'
     );
     fields.append(
         el('div', 'cq-destination', job.label + ' · ' + job.chat),
-        field,
+        label,
         el(
             'p',
             'cq-edit-hint',

@@ -1,4 +1,4 @@
-import { button, el } from './dom.js';
+import { actionButton, el, selectField } from './dom.js';
 import { request } from './integration.js';
 
 const REFRESH_MS = 5000;
@@ -11,21 +11,14 @@ const hours = new Map([
 ]);
 
 function selector(name, title, choices) {
-    const label = el('label', 'cq-diag-line');
-    const select = el('select', '');
-    select.name = name;
-    select.setAttribute('aria-label', title);
-    for (const value of choices) {
-        select.add(
-            new Option(
-                hours.get(value) ??
-                    (name === 'recovery' ? 'Until dismissed' : value === NO_HISTORY ? 'No history' : 'Latest 20'),
-                String(value)
-            )
-        );
-    }
-    label.append(el('strong', '', title), select);
-    return { label, select };
+    const entries = choices.map((value) => [
+        value,
+        hours.get(value) ??
+            (name === 'recovery' ? 'Until dismissed' : value === NO_HISTORY ? 'No history' : 'Latest 20'),
+    ]);
+    const field = selectField(title, entries);
+    field.select.name = name;
+    return field;
 }
 
 function size(bytes) {
@@ -68,7 +61,7 @@ export function createStorage(dialog, panel, run, onChange) {
     const status = el('div', 'cq-diag-note');
     status.setAttribute('role', 'status');
     const footer = el('div', 'cq-diag-line cq-manual-clear');
-    const clear = button('cq-control', 'Clear data now', 'trash-can', 'Clear data now');
+    const clear = actionButton('Clear data now', { glyph: 'trash-can', variant: 'danger' });
     footer.append(
         el(
             'span',
@@ -77,7 +70,9 @@ export function createStorage(dialog, panel, run, onChange) {
         ),
         clear
     );
-    section.append(usage, freshness, recovery.label, history.label, note, footer, status);
+    const retention = el('div', 'cq-retention');
+    retention.append(recovery.label, history.label);
+    section.append(usage, freshness, retention, note, footer, status);
 
     let current;
     function renderUsage(totals) {

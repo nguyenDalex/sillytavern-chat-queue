@@ -1,4 +1,4 @@
-import { button, el } from './dom.js';
+import { actionButton, el, formActions } from './dom.js';
 import { recoveryNotice, label } from './state.js';
 import { request } from './integration.js';
 
@@ -20,10 +20,7 @@ export async function editMessage(job, { perform, accept }) {
     );
     const error = el('div', 'cq-problem');
     error.setAttribute('role', 'alert');
-    const buttons = el('div', 'cq-edit-actions');
-    const cancel = button('cq-control', 'Cancel edit', null, 'Cancel');
-    const save = button('cq-control cq-save', 'Save changes', null, 'Save changes');
-    buttons.append(cancel, save);
+    const { actions: buttons, cancel, save } = formActions('Save changes', { cancelTitle: 'Cancel edit' });
     dialog.append(title, el('div', 'cq-destination', job.label + ' · ' + job.chat), text, info, error, buttons);
     document.body.append(dialog);
     let saved = false,
@@ -79,7 +76,7 @@ export async function review(job) {
     const dialog = el('dialog', 'cq-review');
     dialog.append(el('strong', '', job.label + ' · ' + label[job.state]));
     if (job.error) dialog.append(el('p', 'cq-problem', recoveryNotice(job)));
-    const done = button('cq-control', 'Close details', null, 'Close');
+    const done = actionButton('Close', { title: 'Close details' });
     done.onclick = () => dialog.close();
     for (const [name, value] of [
         ['Message', detail.message],
@@ -88,7 +85,7 @@ export async function review(job) {
     ]) {
         if (!value) continue;
         const line = el('div', 'cq-section', name);
-        const copy = button('cq-link', 'Copy ' + name.toLowerCase(), 'copy', 'Copy');
+        const copy = actionButton('Copy', { title: 'Copy ' + name.toLowerCase(), glyph: 'copy' });
         copy.onclick = async () => {
             try {
                 await navigator.clipboard.writeText(value);

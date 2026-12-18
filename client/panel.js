@@ -1,7 +1,7 @@
 import { queueOptions } from './queue-options.js';
 import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
-import { button, el, icon } from './dom.js';
+import { actionButton, button, el, icon, iconButton } from './dom.js';
 import { bindQueueInput } from './input.js';
 import { active, canQueueWithEnter, composer, supportsQueue } from './integration.js';
 import { createJobList } from './list.js';
@@ -83,8 +83,8 @@ export function createPanel(handlers) {
     summary.setAttribute('role', 'status');
     const eta = el('div', 'cq-eta');
     heading.append(el('strong', '', 'Chat queue'), summary, eta);
-    const pause = button('cq-control', 'Pause queue');
-    const close = button('cq-icon', 'Close queue', 'xmark');
+    const pause = actionButton('Pause', { title: 'Pause queue', glyph: 'pause' });
+    const close = iconButton('Close queue', 'xmark');
     header.append(heading, pause, close);
 
     const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);

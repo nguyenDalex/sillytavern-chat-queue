@@ -1,7 +1,7 @@
 import { conflictWarnings } from './conflicts.js';
 import { extensionTypes } from '/scripts/extensions.js';
 import { getCurrentUserHandle, isAdmin } from '/scripts/user.js';
-import { button, el, icon } from './dom.js';
+import { actionButton, el, icon, iconButton, selectField } from './dom.js';
 import { request } from './integration.js';
 import { clientVersion } from './report.js';
 import { installCommand, repository, setupResult } from './setup-plan.js';
@@ -23,15 +23,13 @@ function instructions() {
         );
         return section;
     }
-    const layout = el('select', '');
-    layout.setAttribute('aria-label', 'Installation type');
-    layout.add(new Option('Standard', 'native'));
-    layout.add(new Option('Docker Compose', 'docker'));
-    const picker = el('label', 'cq-diag-line');
-    picker.append(el('strong', '', 'Installation type'), layout);
+    const { label: picker, select: layout } = selectField('Installation type', [
+        ['native', 'Standard'],
+        ['docker', 'Docker Compose'],
+    ]);
     const directions = el('div', '');
     const code = el('code', 'cq-command');
-    const copy = button('cq-control', 'Copy command', 'copy', 'Copy command');
+    const copy = actionButton('Copy command', { glyph: 'copy' });
     const notice = el('span', 'cq-diag-note');
     notice.setAttribute('role', 'status');
     copy.onclick = async () => {
@@ -109,7 +107,7 @@ export function showSetup(showGuide = false) {
     const dialog = el('dialog', 'cq-review cq-diagnostics cq-setup');
     dialog.setAttribute('aria-label', 'Set up Chat Queue');
     const header = el('div', 'cq-diag-line');
-    const close = button('cq-link', 'Close setup', 'xmark');
+    const close = iconButton('Close setup', 'xmark');
     close.onclick = () => dialog.close();
     header.append(el('strong', '', 'Set up Chat Queue'), close);
     const installed = el('div', 'cq-installed');
@@ -124,7 +122,7 @@ export function showSetup(showGuide = false) {
     guide.href = 'https://github.com/nguyenDalex/sillytavern-chat-queue#manual-setup';
     guide.target = '_blank';
     guide.rel = 'noopener noreferrer';
-    const verify = button('cq-control', 'Verify setup', 'rotate', 'Verify setup');
+    const verify = actionButton('Verify setup', { glyph: 'rotate', variant: 'primary' });
     actions.append(guide, verify);
     let timer;
     let checked = false;

@@ -1,5 +1,5 @@
 import { conflictWarnings } from './conflicts.js';
-import { button, el, icon } from './dom.js';
+import { actionButton, el, icon } from './dom.js';
 import { context, request, supportsQueue } from './integration.js';
 import { checks, clientVersion, reportText } from './report.js';
 import { showSetup } from './setup.js';
@@ -52,13 +52,13 @@ function privacyOverview() {
 }
 
 function reportPreview() {
-    const toggle = button('cq-control', 'Preview report', 'file-lines', 'Preview report');
+    const toggle = actionButton('Preview report', { glyph: 'file-lines' });
     const panel = el('section', 'cq-report');
     panel.hidden = true;
     const content = el('pre', '');
     const message = el('div', 'cq-diag-note');
     message.setAttribute('role', 'status');
-    const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
+    const copy = actionButton('Copy diagnostics', { glyph: 'copy', variant: 'primary' });
     const footer = el('div', 'cq-diag-line');
     footer.append(message, copy);
     panel.append(content, footer);
@@ -96,13 +96,13 @@ export function createDiagnostics(dialog, panel, onChange) {
     const status = el('div', 'cq-diag-note');
     status.setAttribute('role', 'status');
     const list = el('div', 'cq-diag-list');
-    const setup = button('cq-control', 'Set up server plugin', null, 'Set up server plugin');
+    const setup = actionButton('Set up server plugin');
     setup.onclick = () => {
         dialog.close();
         showSetup(true);
     };
     const actions = el('div', 'cq-diag-actions');
-    const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
+    const run = actionButton('Run checks', { glyph: 'rotate' });
     const preview = reportPreview();
     actions.append(setup, run, preview.toggle);
     const storage = createStorage(dialog, panel, run, onChange);

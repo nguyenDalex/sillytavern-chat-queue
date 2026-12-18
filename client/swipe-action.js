@@ -1,4 +1,4 @@
-import { button, el, icon } from './dom.js';
+import { el, formActions, icon, swipeField } from './dom.js';
 import { swipeTarget } from './integration.js';
 
 // Keep the last-response action separate from the new-message swipe picker.
@@ -23,22 +23,15 @@ export function addSwipeAction(submit) {
         if (!target) return;
         const dialog = el('dialog', 'cq-review cq-editor');
         dialog.setAttribute('aria-label', 'Queue swipes for last reply');
-        const count = el('select', 'cq-swipe-count');
-        count.setAttribute('aria-label', 'Number of extra swipes');
-        for (let i = 1; i <= 10; i++)
-            count.add(new Option(i + (i === 1 ? ' extra swipe' : ' extra swipes'), String(i)));
+        const { label, select: count } = swipeField(3);
         const key = 'chat-queue.swipes.v1';
-        count.value = '3';
         try {
             const value = localStorage.getItem(key);
             if (value && Array.from(count.options).some((option) => option.value === value)) count.value = value;
         } catch {
             /* Session only */
         }
-        const cancel = button('cq-control', 'Cancel', null, 'Cancel');
-        const add = button('cq-control cq-save', 'Add swipes', 'plus', 'Add swipes');
-        const actions = el('div', 'cq-edit-actions');
-        actions.append(cancel, add);
+        const { actions, cancel, save: add } = formActions('Add swipes', { glyph: 'plus' });
         dialog.append(
             el('strong', '', 'Queue swipes for last reply'),
             el(
@@ -50,7 +43,7 @@ export function addSwipeAction(submit) {
                     (target.choices === 1 ? ' choice' : ' choices') +
                     ' · Keeps your current selection'
             ),
-            count,
+            label,
             actions
         );
         cancel.onclick = () => dialog.close();

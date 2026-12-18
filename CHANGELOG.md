@@ -2,6 +2,7 @@
 
 ## 1.10.0 (unreleased)
 
+- Use shared dropdowns and action buttons across queue settings, diagnostics, swipe controls and setup.
 - Combine General and Diagnostics under **Options**, add dropdown arrows and label the manual cleanup action **Clear data now**.
 - Add optional **First replies first** with verified incremental saves and rotation between chats.
 - Adjust waiting or running swipe counts and choose **Generate next** for a waiting chat.

@@ -36,6 +36,33 @@ async function open(browser, url, mobile = false) {
     return page;
 }
 
+// Catch theme or dialog overrides that change otherwise identical controls.
+async function checkControls(dialog) {
+    const controls = await dialog.locator('select:visible, button.cq-control:visible').evaluateAll((elements) =>
+        elements.map((el) => {
+            const css = getComputedStyle(el);
+            return {
+                name: el.getAttribute('aria-label'),
+                height: el.getBoundingClientRect().height,
+                radius: css.borderRadius,
+                border: css.borderTopWidth,
+                dropdown: el.tagName === 'SELECT',
+                arrow: css.backgroundImage.includes('svg') && css.backgroundSize === '16px 16px',
+                fits: el.scrollWidth <= el.clientWidth + 1,
+            };
+        })
+    );
+    assert.ok(controls.some((c) => c.dropdown));
+    assert.ok(controls.some((c) => !c.dropdown));
+    for (const c of controls) {
+        assert.equal(c.height, 44, c.name);
+        assert.equal(c.radius, '8px', c.name);
+        assert.equal(c.border, '1px', c.name);
+        if (c.dropdown) assert.ok(c.arrow, c.name);
+        assert.ok(c.fits, c.name);
+    }
+}
+
 async function diagnostics(page, method) {
     await page.getByRole('button', { name: 'Queue options' })[method]();
     const tab = page.getByRole('tab', { name: 'Diagnostics' });
@@ -86,12 +113,14 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.getByRole('button', { name: 'Queue options' }).click();
     const order = page.getByLabel('Generation order');
     await order.selectOption('1');
+    await checkControls(page.locator('dialog.cq-tabbed'));
     assert.ok(await order.evaluate((el) => getComputedStyle(el).backgroundImage.includes('svg')));
     assert.equal(await page.locator('.cq-diag-list').count(), 0);
     const general = page.getByRole('tab', { name: 'General' });
     const diagnosticTab = page.getByRole('tab', { name: 'Diagnostics' });
     await general.press('ArrowRight');
     await page.getByText('Checks complete.').waitFor();
+    await checkControls(page.locator('dialog.cq-tabbed'));
     await diagnosticTab.press('ArrowLeft');
     assert.equal(await order.inputValue(), '1');
     assert.equal(await page.getByRole('button', { name: 'Clear data now' }).count(), 0);
@@ -201,6 +230,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     assert.equal(await mobile.getByLabel('History retention').inputValue(), '168');
     await mobile.getByText('Pending (3)', { exact: true }).waitFor();
     await mobile.setViewportSize({ width: 320, height: 700 });
+    await checkControls(mobile.locator('dialog.cq-tabbed'));
     await mobile.getByLabel('History retention').selectOption('0');
     await mobile.getByText('History retention saved.').waitFor();
     mobile.once('dialog', (dialog) => dialog.accept());
@@ -342,6 +372,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.locator('#extensionsMenuButton').click();
     await reopened.locator('#cq-wand-swipes').click();
     await reopened.getByRole('button', { name: 'Add swipes' }).waitFor();
+    await checkControls(reopened.getByRole('dialog', { name: 'Queue swipes for last reply' }));
     await capture(reopened.getByRole('dialog', { name: 'Queue swipes for last reply' }), 'last-reply');
     await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
     await reopened.locator('#cq-badge').click();
@@ -421,7 +452,7 @@ test(
         await page.locator('.cq-strip.cq-held').waitFor();
         await page.locator('#extensionsMenuButton').click();
         await page.locator('#cq-wand-swipes').click();
-        await page.locator('.cq-swipe-count').selectOption('2');
+        await page.getByLabel('Extra swipes', { exact: true }).selectOption('2');
         await page.getByRole('button', { name: 'Add swipes' }).click();
         await page.locator('.cq-strip').filter({ hasText: 'Swipes queued' }).waitFor();
         await field.fill('Keep this draft');
@@ -491,6 +522,7 @@ test(
         await layout.selectOption('docker');
         assert.equal(await dialog.locator('code').first().textContent(), command.replace(' --configure', ''));
         await dialog.getByText('docker compose restart sillytavern').waitFor();
+        await checkControls(dialog);
         await capture(dialog, 'docker-setup');
         await page.setViewportSize({ width: 320, height: 650 });
         assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
@@ -695,7 +727,7 @@ test(
         await page.getByRole('button', { name: 'Close queue' }).tap();
         await page.locator('#extensionsMenuButton').tap();
         await page.locator('#cq-wand-swipes').tap();
-        await page.locator('.cq-swipe-count').selectOption('2');
+        await page.getByLabel('Extra swipes', { exact: true }).selectOption('2');
         await page.getByRole('button', { name: 'Add swipes' }).tap();
         await page.locator('#chat .swipes-counter').filter({ hasText: '1/3' }).waitFor();
         await page.locator('#cq-badge').tap();
@@ -723,6 +755,10 @@ test(
         await dialog.getByLabel('Generation order').selectOption('1');
         await dialog.getByLabel('Start time', { exact: true }).selectOption('30');
         await dialog.getByRole('checkbox').check();
+        await dialog
+            .getByRole('checkbox')
+            .evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()));
+        await checkControls(dialog);
         await capture(dialog, 'queue-options');
         await tap('Save options');
         await page.locator('.cq-eta').filter({ hasText: 'Starts' }).waitFor();
@@ -740,6 +776,7 @@ test(
         await rows.first().filter({ hasText: 'Piper' }).waitFor();
         await rows.nth(1).getByRole('button', { name: 'Adjust swipes' }).tap();
         await dialog.getByLabel('Extra swipes').selectOption('1');
+        await checkControls(dialog);
         await capture(dialog, 'adjust');
         await tap('Save count');
         await rows.nth(1).filter({ hasText: 'First response only' }).waitFor();
