@@ -8,11 +8,13 @@ export function installCommand(scope, handle, admin, layout = 'native') {
     if (!admin || !['native', 'docker'].includes(layout)) return null;
     const docker = layout === 'docker';
     let prefix;
-    if (scope === 'global') prefix = docker ? 'extensions' : 'public/scripts/extensions/third-party';
+    if (scope === 'global') prefix = 'public/scripts/extensions/third-party';
     else if (scope === 'local' && typeof handle === 'string' && /^[a-zA-Z0-9_-]+$/.test(handle)) {
         prefix = 'data/' + handle + '/extensions';
     } else return null;
-    return 'node ./' + prefix + '/' + repository + '/install.mjs . server' + (docker ? '' : ' --configure');
+    // Compose executes Node in the app directory. Host bind-mount names can differ.
+    const install = 'node ./' + prefix + '/' + repository + '/install.mjs . server';
+    return docker ? 'docker compose exec sillytavern ' + install : install + ' --configure';
 }
 
 export function setupResult(health) {

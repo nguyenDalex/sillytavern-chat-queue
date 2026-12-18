@@ -55,29 +55,27 @@ function instructions() {
         const command = installCommand(scope, getCurrentUserHandle(), admin, layout.value);
         notice.textContent = '';
         row.hidden = !command;
-        const host = docker ? 'Compose' : 'SillyTavern';
-        directions.textContent =
-            (docker
-                ? 'On the host, check that the Compose folder mounts ./config, ./data, ./extensions and ./plugins. Review all plugins. In config/config.yaml, set enableServerPlugins and backups.chat.checkIntegrity to true. '
-                : command
-                  ? ''
-                  : 'Review all plugins. Set enableServerPlugins and backups.chat.checkIntegrity to true in config.yaml. ') +
-            (command
-                ? docker
-                    ? 'Run this on the host from the Compose folder using Node.js.'
-                    : 'Run this as the server owner in the SillyTavern folder containing server.js.'
-                : 'From the trusted extracted ZIP, replace the example path with your ' +
-                  host +
-                  ' folder. Install the server component only.');
-        code.textContent = command ?? 'node install.mjs "/path/to/' + host + '" server';
+        code.hidden = docker && !command;
+        code.textContent = command ?? 'node install.mjs "/path/to/SillyTavern" server';
+        if (docker) {
+            directions.textContent =
+                'Review all plugins. Check that enableServerPlugins and backups.chat.checkIntegrity are true in the mounted config.yaml. Mount /home/node/app/plugins to keep the plugin across container replacements. ' +
+                (command
+                    ? 'Run this from the folder with your Compose file. It uses Node.js inside the container. Check the running service name with docker compose ps --services and replace sillytavern in both commands if needed.'
+                    : 'For a ZIP or custom layout, follow Docker & manual setup below.');
+        } else {
+            directions.textContent = command
+                ? 'Run this as the server owner in the SillyTavern folder containing server.js.'
+                : 'Review all plugins. Set enableServerPlugins and backups.chat.checkIntegrity to true in config.yaml. From the trusted extracted ZIP, replace the example path with your SillyTavern folder. Install the server component only.';
+        }
         review.textContent =
-            'Review the preview and type yes to approve or press Enter to cancel. ' +
+            (code.hidden ? '' : 'Review the preview and type yes to approve or press Enter to cancel. ') +
             (docker || !command
-                ? 'This command leaves configuration unchanged.'
+                ? 'The installer leaves configuration unchanged.'
                 : 'Setup backs up config.yaml before enabling plugins.') +
             ' Plugins have SillyTavern’s file access.';
         restart.textContent = docker
-            ? 'Run from the Compose folder. Replace sillytavern if your service has another name.'
+            ? 'Run from the same Compose folder after installation.'
             : 'Restart SillyTavern as usual.';
         if (!docker) restartCommand.remove();
         else restart.after(restartCommand);

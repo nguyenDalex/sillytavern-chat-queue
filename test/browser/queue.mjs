@@ -540,19 +540,24 @@ test(
         await dialog.getByText('Waiting for the server plugin…').waitFor();
         await capture(dialog, 'setup');
         await layout.selectOption('docker');
-        assert.equal(await dialog.locator('code').first().textContent(), command.replace(' --configure', ''));
+        const dockerCommand =
+            'docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server';
+        assert.equal(await dialog.locator('code').first().textContent(), dockerCommand);
+        await dialog.getByText(/Node.js inside the container/).waitFor();
         await dialog.getByText('docker compose restart sillytavern').waitFor();
         await checkControls(dialog);
         await capture(dialog, 'docker-setup');
-        await page.setViewportSize({ width: 320, height: 650 });
-        assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
-        await layout.selectOption('native');
-        await page.setViewportSize({ width: 1200, height: 800 });
         await page.evaluate(() =>
             Object.defineProperty(navigator, 'clipboard', {
                 value: { writeText: async (v) => (window.copied = v) },
             })
         );
+        await dialog.getByRole('button', { name: 'Copy command' }).click();
+        assert.equal(await page.evaluate(() => window.copied), dockerCommand);
+        await page.setViewportSize({ width: 320, height: 650 });
+        assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
+        await layout.selectOption('native');
+        await page.setViewportSize({ width: 1200, height: 800 });
         await dialog.getByRole('button', { name: 'Copy command' }).click();
         assert.equal(await page.evaluate(() => window.copied), command);
         await dialog.getByRole('button', { name: 'Close setup' }).click();
@@ -674,7 +679,7 @@ test(
         await dialog.getByLabel('Installation type').selectOption('docker');
         assert.equal(
             await dialog.locator('code').first().textContent(),
-            'node ./extensions/sillytavern-chat-queue/install.mjs . server'
+            'docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server'
         );
         await site.stop();
         const file = path.join(site.root, 'config.yaml');

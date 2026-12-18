@@ -50,7 +50,7 @@ If a chat changes during generation, check [Needs review](docs/usage.md#recovery
 | Component | Supported setup |
 | --- | --- |
 | SillyTavern | One server process on 1.19.x. Tested on 1.19.1 with native Node.js and Docker. |
-| Node.js | Built-in SQLite. Use Node 22.13+ on the 22.x line, 24 or 26. The extension has no runtime npm dependencies. |
+| Node.js | Built-in SQLite. Use Node 22.13+ on the 22.x line, 24 or 26. Docker Compose users can use the Node.js runtime in the SillyTavern image. The extension has no runtime npm dependencies. |
 | Model | A saved **Custom Chat Completion** connection to a local OpenAI-compatible HTTP endpoint on `127.0.0.1`, `localhost` or `host.docker.internal`. |
 | Chats | Saved one-to-one text chats. One pending request per chat, up to 20 active per account. |
 
@@ -96,16 +96,33 @@ The command installs only `plugins/ChatQueue`. If server plugins are off, it sav
 
 ### Docker Compose
 
-Choose **Docker Compose** in the guide. Review your plugins and confirm the [host mounts](#manual-setup) match. In the host’s `config/config.yaml`, check that `enableServerPlugins` and `backups.chat.checkIntegrity` are both true. Enabling plugins affects every server plugin. Back up the file before changing it.
+**No host Node.js installation is required for Extension Manager installs.** The setup command uses Node.js inside the running SillyTavern container. If an older guide shows a command starting with `node` and the host says `node: command not found`, use the commands below.
 
-From the Compose folder, run the guide’s command using Node.js on the host. For a manager installation, choose **one** command that matches your scope.
+1. Open a terminal in the folder containing your Compose file (for example, `/silly`). Run `docker compose ps --services`. If your running service has another name, replace `sillytavern` in both commands.
+2. Review all plugins and back up the mounted configuration. In `config/config.yaml`, check that `enableServerPlugins` and `backups.chat.checkIntegrity` are true. Enabling plugins affects every server plugin. Check the [volume mappings](#manual-setup), especially the persistent mount for `/home/node/app/plugins`.
+3. Select **Docker Compose** in the setup guide and choose **Copy command**. Run the command for your installation scope from the Compose folder. The examples assume the [standard SillyTavern image and mounts](https://github.com/SillyTavern/SillyTavern/blob/1.19.1/docker/docker-compose.yml).
 
-| Installation | Host command |
-| --- | --- |
-| Just for me, default profile | `node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server` |
-| For all users | `node ./extensions/sillytavern-chat-queue/install.mjs . server` |
+**Install just for me** (default profile)
 
-Review the preview, type **yes** to apply, then run `docker compose restart sillytavern` with your actual service name. The guide checks the worker after restart. These commands leave configuration unchanged. For a ZIP, custom mounts or a different directory layout, use [manual setup](#manual-setup).
+```sh
+docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server
+```
+
+**Install for all users**
+
+```sh
+docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server
+```
+
+Review the preview and type **yes** to apply. The installer leaves configuration unchanged. After installation, restart the service and leave the guide open to verify the worker.
+
+```sh
+docker compose restart sillytavern
+```
+
+**If the installer cannot be found**, check the installation scope and the volume destinations. The host folder can be named `./extension` or `./extensions` if it maps to `/home/node/app/public/scripts/extensions/third-party`. Keep the container path in the command. For a personal install, use your actual profile handle in place of `default-user`.
+
+**Rollback backups** live under `/home/node/app/backups/chat-queue` for this method. Mount `/home/node/app/backups` if you want them to survive container replacement. If you used the old host command, its backups are in the host Compose folder. Use that original command for those rollbacks.
 
 [View the Docker setup guide](docs/docker-setup.png)
 
@@ -136,7 +153,7 @@ volumes:
   - ./plugins:/home/node/app/plugins
 ```
 
-The installer uses Node.js on the host. The running container needs Node.js with built-in SQLite. Restart the service from the Compose directory with `docker compose restart sillytavern` (adjust the service name if necessary). Refresh and check **Options → Diagnostics** as in step 3. For other layouts, copy the components manually into the corresponding mounted folders.
+This manual ZIP installer uses Node.js on the host. Without host Node.js, use the [Extension Manager instructions](#docker-compose) or copy the contents of `server/` to a new `plugins/ChatQueue/` folder and, for a standalone ZIP, `client/` to a new `extensions/ChatQueue/` folder in the corresponding host mounts. Manual copies do not have installer rollback. The running container needs Node.js with built-in SQLite. Restart the service from the Compose directory with `docker compose restart sillytavern` (adjust the service name if necessary). Refresh and check **Options → Diagnostics** as in step 3. For other layouts, copy the components manually into the corresponding mounted folders.
 
 </details>
 
@@ -150,13 +167,13 @@ With the queue running, open a disposable saved character chat, type a short mes
 
 Wait for the queue to finish and back up your chats before updating.
 
-- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command for your installation type and scope, restart and refresh. For Docker, use the [host commands](#docker-compose). **Options → Diagnostics** shows both versions.
+- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command for your installation type and scope, restart and refresh. For Docker, use the [Compose commands](#docker-compose). **Options → Diagnostics** shows both versions.
 - **ZIP install** — Repeat [manual setup](#manual-setup) with the new source. The installer recognizes previous installations by a marker file. It stops at an unrecognized directory.
 - **Switching from ZIP to the manager** — Move the old browser folder `public/scripts/extensions/third-party/ChatQueue` (Compose host `extensions/ChatQueue`) outside the extensions directory, refresh and use the Git URL above. Keep the installed server folder and queue database. The server command updates the existing installer-managed plugin.
 
 ### Uninstall or roll back
 
-Finish or cancel pending jobs and save any review text first. Use the **same installer path and component** you installed with. In the guide’s command, replace `--configure` with **one** of the options below. Run it from your SillyTavern folder. The examples assume the default profile.
+Finish or cancel pending jobs and save any review text first. Use the **same installer path and component** you installed with. For [Docker Compose](#docker-compose), append `--uninstall` or `--rollback` to the same `docker compose exec` command and run it from the Compose folder. For a standard installation, replace `--configure` with **one** of the options below and run the command from your SillyTavern folder. The examples assume the default profile.
 
 **Remove the server plugin**
 

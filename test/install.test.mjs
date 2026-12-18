@@ -235,26 +235,34 @@ test('confirmation refuses changes made after preview', { timeout: 10000 }, asyn
     assert.equal(fs.readFileSync(path.join(server, 'index.mjs'), 'utf8'), 'edited during preview');
 });
 
-test('Compose instructions work from the host with either manager scope and leave config alone', (t) => {
+test('Compose runs the installer inside the service for both scopes and leaves mounted config alone', (t) => {
     for (const [scope, prefix] of [
         ['local', 'data/default-user/extensions'],
-        ['global', 'extensions'],
+        ['global', 'public/scripts/extensions/third-party'],
     ]) {
         const { site, server } = maintenance(t);
+        fs.writeFileSync(path.join(site, 'server.js'), '');
+        fs.mkdirSync(path.join(site, 'config'));
+        const config = path.join(site, 'config/config.yaml');
+        const original = 'enableServerPlugins: false\n';
+        fs.writeFileSync(config, original);
+        fs.symlinkSync('config/config.yaml', path.join(site, 'config.yaml'));
         const repo = path.join(site, prefix, 'sillytavern-chat-queue');
         fs.mkdirSync(repo, { recursive: true });
         for (const file of ['server', 'manifest.json', 'install.mjs', 'configure.mjs', 'package.json'])
             fs.cpSync(path.join(root, file), path.join(repo, file), { recursive: true });
         const command = installCommand(scope, 'default-user', true, 'docker');
-        assert.equal(command, 'node ./' + prefix + '/sillytavern-chat-queue/install.mjs . server');
-        const res = spawnSync(process.execPath, command.split(' ').slice(1), {
+        const exec = 'docker compose exec sillytavern node ';
+        assert.equal(command, exec + './' + prefix + '/sillytavern-chat-queue/install.mjs . server');
+        const res = spawnSync(process.execPath, command.slice(exec.length).split(' '), {
             cwd: site,
             input: 'yes\n',
             encoding: 'utf8',
         });
         assert.equal(res.status, 0, res.stderr);
         assert.ok(fs.existsSync(path.join(server, 'index.mjs')));
-        assert.equal(fs.existsSync(path.join(site, 'config.yaml')), false);
+        assert.equal(fs.readFileSync(config, 'utf8'), original);
+        assert.ok(fs.lstatSync(path.join(site, 'config.yaml')).isSymbolicLink());
     }
     assert.equal(installCommand('local', '../bad', true, 'docker'), null);
     assert.equal(installCommand('global', 'alice', false, 'docker'), null);

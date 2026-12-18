@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Run Docker Compose setup through the running SillyTavern container so Extension Manager users can install the server plugin without installing Node.js on the host.
+
 ## 1.10.0
 
 - Use shared dropdowns and action buttons across queue settings, diagnostics, swipe controls and setup.
