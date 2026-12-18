@@ -107,11 +107,21 @@ Use the queue pencil to change a pending prompt. Avoid editing saved messages, r
 
 ### Storage and access
 
-**Clear history** removes completed entries and cancelled drafts from the queue. It preserves saved chats and pending jobs. To remove a failed job or a reply awaiting review, open the queue, save any text you need, then dismiss the item. Clearing history keeps timing samples for estimates. The timings table stores the account identifier, model name and recent durations in milliseconds. It contains no prompts or generated text.
+Chat Queue uses its own SQLite file on the computer running SillyTavern. The default path is `data/_chat-queue/jobs.sqlite`. **Queue text is stored in plain text and has no automatic expiry date.** Closing the browser, restarting SillyTavern or uninstalling the plugin leaves this file in place.
 
-The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers are held in memory. By default, the queue database is at `data/_chat-queue/jobs.sqlite`. It contains private chat text in plaintext. The directory and file use owner-only permissions. Protect the data volume and its backups as you would the original chats.
+| Job state | What the queue keeps | When it’s removed |
+| --- | --- | --- |
+| Waiting or generating | Your message, the model prompt with chat context, request settings and any finished swipes | The queue drops the prompt and settings when generation finishes and the job enters the save step. Sending the request to the model alone does not remove them. |
+| Saving or awaiting review | The message and unsaved replies or swipes | A successful save reduces the job to a history entry. Dismissing a review item discards the queue’s copy of the unsaved text. |
+| Failed or interrupted | The request and any finished swipes, so you can retry | Retry successfully or dismiss the item. |
+| Completed | Job details such as chat name, model and timestamps, plus up to 120 characters of your message or a swipe request label | Dismiss the entry, clear history or let newer entries push it out of history. A short message may fit entirely in the preview. |
+| Cancelled before any reply was ready | The original draft and job details | The same history rules apply. If you stop a batch after a reply or swipe is ready, the queue tries to save the finished results instead. |
 
-A waiting job contains the model prompt and request settings. Failed jobs keep their request for retry. A pending save keeps the finished reply. After a successful save, the queue drops the full prompt and reply, keeping a short message preview and status. Cancelled entries keep the original message until cleared. SillyTavern's own logs and backups follow its normal configuration.
+**Clear history** removes only completed and cancelled entries. These share a limit of 20 per account. Saved chats stay in SillyTavern. Pending jobs, failed or interrupted jobs and items awaiting review stay in the queue. Save any text you need before dismissing an unresolved item.
+
+The database also keeps the pause setting and up to 12 recent generation durations per account and model for estimates. Clearing history leaves these records in place. They contain no prompts or replies.
+
+The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers stay in memory. The queue directory and file use owner-only permissions. Protect the data volume and backups like your original chats. Clearing queue records does not erase existing backups, SillyTavern logs or records kept by your model service.
 
 ## Compatibility
 

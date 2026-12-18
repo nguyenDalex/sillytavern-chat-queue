@@ -119,7 +119,7 @@ export function showSetup() {
     const privacy = el(
         'div',
         'cq-diag-note',
-        'Your SillyTavern server stores queued prompts and saves replies. Your model receives the prompt. Chat Queue sends no chats to GitHub or the developer.'
+        'Chat Queue stores prompts and unsaved replies in plain text in a SQLite file on your SillyTavern server. After saving to chat, it keeps a preview and job details. Unfinished jobs and cancelled drafts can retain full text. Your model receives the prompt. Chat Queue sends no chats to GitHub or the developer.'
     );
     dialog.append(header, installed, privacy, steps, status, actions);
     dialog.onclose = () => {

@@ -14,9 +14,10 @@ Queue messages across character chats, close your browser and come back to saved
 
 **Chat Queue runs inside your own SillyTavern server.** It sends no chat content to GitHub or the developer and collects no analytics. You choose when to update from GitHub.
 
-When you queue a message, the plugin stores the prompt and chat context on your server so it can continue after you close the browser. It asks SillyTavern to generate through your saved local model connection, checks that the chat still matches, and saves the reply and any swipes in the original chat.
+**Chat Queue has its own local SQLite database** (`data/_chat-queue/jobs.sqlite` by default). It stores prompts, including chat context, and unsaved replies in plain text so jobs can continue with the browser closed. There is no separate Chat Queue cloud service.
 
-- **On your server** — The queue database stores pending prompts and unsaved replies in plain text. After a successful save, the queue drops the full prompt and reply and keeps a short preview and job details. Failed jobs and cancelled drafts can retain text. [See what is stored and how to clear it](docs/usage.md#storage-and-access).
+- **After a successful save** — SillyTavern keeps the message, reply and swipes in the original chat. The queue removes the model prompt and generated text from the job. It keeps job details and a preview of up to 120 characters, which can include your entire message.
+- **How long data stays** — History keeps the latest 20 completed and cancelled items per account, with no time limit. Cancelled drafts can contain the full message. **Clear history** removes these entries without deleting chats. Failed, interrupted and review items can retain full text until you resolve or dismiss them. [Storage and cleanup details](docs/usage.md#storage-and-access).
 - **At the model** — Your configured model service receives the prompt. If that service forwards requests to a cloud provider, the provider can receive it too. Check your model service’s settings if you need local-only processing.
 
 ## Using the queue
