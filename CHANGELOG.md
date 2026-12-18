@@ -6,7 +6,8 @@
 - Combine General and Diagnostics under **Options**, add dropdown arrows and label the manual cleanup action **Clear data now**.
 - Add optional **First replies first** with verified incremental saves and rotation between chats.
 - Adjust waiting or running swipe counts and choose **Generate next** for a waiting chat.
-- Schedule a one-time start and opt into two bounded retries for explicit connection refusals or busy responses.
+- Set, change or cancel a one-time start from the arrow beside **Resume** or from **Options → Schedule**.
+- Opt into two bounded retries for explicit connection refusals or busy responses.
 - Show the estimated local finish time and account for rotation, scheduled starts and retry delays.
 
 ## 1.9.0

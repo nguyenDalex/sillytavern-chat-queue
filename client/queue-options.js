@@ -1,5 +1,6 @@
 import { button, el, formActions, iconButton, selectField, swipeField } from './dom.js';
 import { createDiagnostics } from './diagnostics.js';
+import { customTimeField, scheduleChoices, scheduleTime } from './schedule.js';
 import { clock } from './state.js';
 
 function settings(title, submit, saveLabel) {
@@ -102,7 +103,7 @@ export function queueOptions(view, update, refresh) {
     const label = el('label', 'cq-retry');
     label.append(retry, 'Retry temporary connection failures');
     const starts = selectField(
-        'Start time',
+        'Schedule',
         [
             [
                 'keep',
@@ -112,17 +113,11 @@ export function queueOptions(view, update, refresh) {
                       ? 'Stay paused'
                       : 'Keep queue running',
             ],
-            ['30', 'In 30 minutes'],
-            ['60', 'In 1 hour'],
-            ['night', 'Next 11 PM'],
-            ['custom', 'Custom date and time'],
-            ...(view.resumeAt ? [['pause', 'Cancel schedule and stay paused']] : []),
+            ...scheduleChoices(view.resumeAt),
         ],
         'keep'
     );
-    const date = el('input', 'cq-input');
-    date.type = 'datetime-local';
-    date.setAttribute('aria-label', 'Custom start time');
+    const date = customTimeField();
     date.hidden = true;
     starts.select.onchange = () => {
         date.hidden = starts.select.value !== 'custom';
@@ -130,23 +125,11 @@ export function queueOptions(view, update, refresh) {
     const form = settings(
         'Queue options',
         async () => {
-            const values = { rounds: mode.select.value === '1', autoRetry: retry.checked };
-            const choice = starts.select.value;
-            if (choice === 'pause') values.resumeAt = null;
-            else if (choice !== 'keep') {
-                const now = Date.now();
-                const night = new Date(now);
-                night.setHours(23, 0, 0, 0);
-                if (night.getTime() <= now) night.setDate(night.getDate() + 1);
-                values.resumeAt =
-                    choice === 'custom'
-                        ? Date.parse(date.value)
-                        : choice === 'night'
-                          ? night.getTime()
-                          : now + Number(choice) * 60000;
-                if (!(values.resumeAt > now)) throw new Error('Choose a future date and time.');
-            }
-            await update('options', null, values);
+            await update('options', null, {
+                rounds: mode.select.value === '1',
+                autoRetry: retry.checked,
+                resumeAt: scheduleTime(starts.select.value, date.value),
+            });
         },
         'Save options'
     );

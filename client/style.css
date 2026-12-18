@@ -149,6 +149,7 @@ button.cq-strip.cq-held {
     font-size: 13px;
 }
 .cq-panel,
+.cq-schedule,
 dialog.cq-review,
 .cq-wait {
     background: linear-gradient(var(--cq-panel), var(--cq-panel)), #202329;
@@ -183,6 +184,76 @@ dialog.cq-review,
 .cq-head {
     padding: 16px;
     border-bottom: 1px solid var(--cq-border);
+}
+.cq-resume-group {
+    display: inline-flex;
+}
+.cq-resume-group:has([aria-expanded]:not([hidden])) > .cq-control:first-child {
+    border-radius: var(--cq-control-radius) 0 0 var(--cq-control-radius);
+}
+.cq-resume-group > .cq-control[aria-expanded] {
+    width: 34px;
+    padding: 0;
+    border-left: 0;
+    border-radius: 0 var(--cq-control-radius) var(--cq-control-radius) 0;
+    font-size: 12px;
+}
+.cq-resume-group > .cq-control[aria-expanded='true'] {
+    color: var(--cq-accent);
+    background: var(--cq-hover);
+}
+.cq-resume-group > .cq-control[aria-expanded='true'] i {
+    transform: rotate(180deg);
+}
+.cq-schedule {
+    position: fixed;
+    z-index: 2;
+    width: min(256px, calc(100vw - 32px));
+    box-sizing: border-box;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+    border-radius: 12px;
+}
+.cq-schedule > strong {
+    display: block;
+    padding: 6px 10px 8px;
+    color: var(--cq-accent);
+}
+.cq-schedule .cq-times .cq-link {
+    width: 100%;
+    min-height: 38px;
+    justify-content: flex-start;
+    padding: 7px 10px;
+    gap: 10px;
+    text-align: left;
+    color: var(--cq-text);
+    font-size: 14px;
+    font-weight: 500;
+}
+.cq-times i {
+    width: 16px;
+    text-align: center;
+    color: var(--cq-muted);
+}
+.cq-schedule .cq-times .cq-unschedule {
+    border-top: 1px solid var(--cq-border);
+    border-radius: 0 0 var(--cq-control-radius) var(--cq-control-radius);
+}
+.cq-custom-time {
+    display: grid;
+    gap: 10px;
+    padding: 4px;
+}
+.cq-schedule .cq-problem:empty {
+    display: none;
+}
+@media (max-width: 600px), (pointer: coarse) {
+    .cq-resume-group > .cq-control[aria-expanded],
+    .cq-schedule .cq-times .cq-link {
+        min-height: var(--cq-control-height);
+        min-width: var(--cq-control-height);
+    }
 }
 .cq-heading {
     flex: 1;
@@ -311,7 +382,7 @@ dialog.cq-review,
 }
 /* Text actions and native inputs use the same frame on every screen. */
 :is(.cq-panel, .cq-review) .cq-control,
-dialog.cq-review .cq-input {
+:is(dialog.cq-review, .cq-schedule) .cq-input {
     box-sizing: border-box;
     min-height: var(--cq-control-height);
     margin: 0;
@@ -366,7 +437,7 @@ dialog.cq-review .cq-input {
     color: var(--cq-text);
 }
 :is(.cq-panel, .cq-review) .cq-control:hover:not(:disabled),
-dialog.cq-review .cq-input:hover:not(:disabled) {
+:is(dialog.cq-review, .cq-schedule) .cq-input:hover:not(:disabled) {
     background-color: color-mix(in srgb, var(--cq-text) 12%, transparent);
     border-color: var(--cq-accent);
 }
@@ -393,11 +464,14 @@ dialog.cq-review .cq-input:hover:not(:disabled) {
     font-size: 14px;
     font-weight: 600;
 }
-dialog.cq-review .cq-input {
+:is(dialog.cq-review, .cq-schedule) .cq-input {
     display: block;
     min-width: 0;
     width: 100%;
     font-size: 16px;
+}
+:is(dialog.cq-review, .cq-schedule) .cq-input[type='datetime-local'] {
+    color-scheme: dark;
 }
 /* Keep the native picker on touch devices and reserve space for its arrow. */
 dialog.cq-review select.cq-input {
@@ -417,7 +491,7 @@ dialog.cq-review select.cq-input {
 dialog.cq-review .cq-field + .cq-input { margin-top: 8px; }
 .cq-field + .cq-edit-actions { margin-top: 16px; }
 .cq-review :is(button, .cq-input):focus-visible,
-.cq-panel button:focus-visible,
+.cq-panel :is(button, .cq-input):focus-visible,
 #cq-badge:focus-visible,
 #cq-add:focus-visible {
     outline: 2px solid var(--cq-accent);
@@ -1097,10 +1171,11 @@ dialog.cq-review .cq-report pre {
     }
     .cq-panel .cq-summary { grid-row: 2; }
     .cq-panel .cq-eta { grid-row: 3; }
-    .cq-panel .cq-head > button { grid-row: 1; }
+    .cq-panel .cq-head > :is(button, .cq-resume-group) { grid-row: 1; }
 }
 @media (max-width: 350px) {
     .cq-panel .cq-heading strong { font-size: 15px; }
+    .cq-resume-group > .cq-control:first-child { padding-inline: 6px; }
 }
 
 /* The queue stays usable when the server is unavailable. */

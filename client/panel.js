@@ -1,4 +1,5 @@
 import { queueOptions } from './queue-options.js';
+import { createSchedule } from './schedule.js';
 import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
 import { actionButton, button, el, icon, iconButton } from './dom.js';
@@ -85,7 +86,8 @@ export function createPanel(handlers) {
     heading.append(el('strong', '', 'Chat queue'), summary, eta);
     const pause = actionButton('Pause', { title: 'Pause queue', glyph: 'pause' });
     const close = iconButton('Close queue', 'xmark');
-    header.append(heading, pause, close);
+    const schedule = createSchedule(pause, handlers.update);
+    header.append(heading, schedule.group, close);
 
     const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);
     const { setting, updateShortcut, setOffline } = shortcutSetting(add, handlers.submit);
@@ -110,10 +112,13 @@ export function createPanel(handlers) {
         panel.style.right =
             Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, window.innerWidth - r.right - 5)) +
             'px';
+        schedule.position();
     }
+    panel.addEventListener('scroll', schedule.position);
     function toggle(show) {
         if (!show) {
             feedback.textContent = '';
+            schedule.close();
             cancelDrag();
             hideTip();
         }
@@ -145,13 +150,13 @@ export function createPanel(handlers) {
         if (eta.textContent !== view.eta) eta.textContent = view.eta;
         badge.title = ['Chat queue', summary.textContent, view.eta].filter(Boolean).join(' · ');
         badge.setAttribute('aria-label', badge.title);
-        pause.hidden = offline;
         const verb = paused ? 'Resume' : 'Pause';
         if (pause.textContent !== verb) pause.replaceChildren(icon(paused ? 'play' : 'pause'), verb);
         pause.title = paused
             ? 'Start waiting jobs'
             : 'Finish the current generation and hold new jobs until Resume';
         pause.setAttribute('aria-label', verb + ' queue');
+        schedule.render(view);
         queueButton.render(view.hasChat && !offline, busy || !!mine);
         const message = composerStatus(view);
         strip.hidden = !message;
@@ -160,13 +165,7 @@ export function createPanel(handlers) {
         strip.title = mine ? 'One pending job per chat. Open the queue for details.' : 'Open the queue to resume';
         strip.setAttribute('aria-label', message + ' · Open queue');
 
-        pause.onclick = async () => {
-            await handlers.action(paused ? 'resume' : 'pause');
-            if (!paused && !mine && view.hasChat && !feedback.textContent) {
-                toggle(false);
-                composer().focus({ preventScroll: true });
-            }
-        };
+        pause.onclick = () => handlers.action(paused ? 'resume' : 'pause');
         updateSwipeAction(!busy && !mine && !offline);
         renderList(view);
     }
@@ -195,6 +194,12 @@ export function createPanel(handlers) {
         'keydown',
         (e) => {
             if (e.key === 'Escape' && !panel.hidden && !document.querySelector('dialog[open]')) {
+                if (schedule.isOpen()) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    schedule.close(true);
+                    return;
+                }
                 toggle(false);
                 badge.focus();
             }

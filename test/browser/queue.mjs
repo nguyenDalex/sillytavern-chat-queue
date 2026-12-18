@@ -448,7 +448,16 @@ test(
         await page.locator('#chat .mes.last_mes').filter({ hasText: 'Saturn' }).waitFor();
         const circle = page.locator('#cq-badge');
         await circle.click();
+        const arrow = page.getByRole('button', { name: 'Schedule', exact: true });
+        const schedule = page.locator('#cq-schedule');
+        assert.equal(await arrow.count(), 0);
         await page.getByRole('button', { name: 'Pause queue' }).click();
+        await arrow.click();
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await page.locator(':focus').innerText(), 'In 1 hour');
+        await page.keyboard.press('Escape');
+        assert.equal(await arrow.getAttribute('aria-expanded'), 'false');
+        assert.ok(await arrow.evaluate((el) => el === document.activeElement));
         await page.locator('.cq-strip.cq-held').waitFor();
         await page.locator('#extensionsMenuButton').click();
         await page.locator('#cq-wand-swipes').click();
@@ -478,6 +487,15 @@ test(
         assert.equal(await page.locator('.cq-waiting').count(), 3);
         assert.deepEqual(site.rows(examples[0]), before);
         await capture(page.locator('#cq-menu'), 'paused');
+        await arrow.click();
+        await capture(page.locator('#cq-menu'), 'schedule');
+        await schedule.getByText('In 30 minutes').click();
+        const start = page.locator('.cq-eta').filter({ hasText: 'Starts' });
+        await start.waitFor();
+        await arrow.click();
+        await schedule.getByText('Cancel schedule and stay paused').click();
+        await start.waitFor({ state: 'hidden' });
+        await schedule.waitFor({ state: 'hidden' });
         assert.equal(site.calls.length, 1);
         await page.getByRole('button', { name: 'Resume queue' }).click();
         await until(() => examples.every((item) => site.rows(item).length === 4), 'staged jobs to finish');
@@ -750,10 +768,17 @@ test(
         const tap = (name) => page.getByRole('button', { name, exact: true }).tap();
         await select(page, examples[0]);
         await page.locator('#cq-badge').tap();
+        // A short, empty queue must not clip the last item in the dropdown.
+        await tap('Pause queue');
+        await tap('Schedule');
+        await tap('Custom date and time');
+        await tap('Cancel');
+        await tap('Resume queue');
+        await page.getByRole('button', { name: 'Pause queue' }).waitFor();
         await tap('Queue options');
         const dialog = page.locator('dialog.cq-job-settings');
         await dialog.getByLabel('Generation order').selectOption('1');
-        await dialog.getByLabel('Start time', { exact: true }).selectOption('30');
+        await dialog.getByLabel('Schedule', { exact: true }).selectOption('30');
         await dialog.getByRole('checkbox').check();
         await dialog
             .getByRole('checkbox')
@@ -782,7 +807,32 @@ test(
         await rows.nth(1).filter({ hasText: 'First response only' }).waitFor();
         await page.setViewportSize({ width: 320, height: 720 });
         assert.ok(await page.locator('.cq-list').evaluate((el) => el.scrollWidth <= el.clientWidth));
+        assert.ok(
+            await page
+                .locator('.cq-heading strong')
+                .evaluate((el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))),
+            'Queue title fits on one line at 320px'
+        );
         await capture(page.locator('#cq-menu'), 'rounds-mobile');
+        const schedule = page.locator('#cq-schedule');
+        await tap('Schedule');
+        await schedule.getByText('Cancel schedule and stay paused').waitFor();
+        await capture(page.locator('#cq-menu'), 'schedule-mobile');
+        assert.ok(
+            await schedule.evaluate((el) => {
+                const rect = el.getBoundingClientRect();
+                return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth;
+            })
+        );
+        await tap('Custom date and time');
+        const draft = schedule.getByLabel('Custom start time');
+        await draft.fill('2035-07-19T20:15');
+        await page.waitForResponse('**/api/plugins/chat-queue/list');
+        assert.equal(await draft.inputValue(), '2035-07-19T20:15');
+        assert.ok(await schedule.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await capture(page.locator('#cq-menu'), 'schedule-draft');
+        await page.locator('.cq-heading strong').tap();
+        await schedule.waitFor({ state: 'hidden' });
         await page.setViewportSize({ width: 390, height: 844 });
         assert.equal(site.calls.length, 0);
         await tap('Resume queue');
@@ -802,14 +852,21 @@ test(
         await tap('Queue options');
         assert.equal(await dialog.getByLabel('Generation order').inputValue(), '1');
         assert.ok(await dialog.getByRole('checkbox').isChecked());
-        await dialog.getByLabel('Start time', { exact: true }).selectOption('custom');
+        await dialog.getByLabel('Schedule', { exact: true }).selectOption('custom');
         await tap('Save options');
         await dialog.getByText(/future date/).waitFor();
-        await dialog.getByLabel('Custom start time').evaluate((el) => {
+        await tap('Cancel');
+        await tap('Schedule');
+        await tap('Custom date and time');
+        const saveTime = schedule.getByRole('button', { name: 'Schedule', exact: true });
+        await saveTime.tap();
+        await schedule.getByText(/future date/).waitFor();
+        await capture(page.locator('#cq-menu'), 'schedule-custom');
+        await schedule.getByLabel('Custom start time').evaluate((el) => {
             const time = new Date(Date.now() + 5000);
             el.value = new Date(time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
         });
-        await tap('Save options');
+        await saveTime.tap();
         await page.locator('.cq-eta').filter({ hasText: 'Finish' }).waitFor();
         await browser.close();
         assert.equal(site.calls.length, 1);

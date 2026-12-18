@@ -2,7 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { describeQueue, loadedReplyIds, status } from '../client/state.js';
+import { scheduleTime, scheduleChoices } from '../client/schedule.js';
 import { capturePrompt } from '../client/prompt.js';
+
+test('queue options and the Resume dropdown share one-time starts in local time', () => {
+    const now = new Date(2026, 5, 15, 22, 45).getTime();
+    const tonight = new Date(2026, 5, 15, 23).getTime();
+    assert.equal(scheduleTime('30', '', now), now + 30 * 60000);
+    assert.equal(scheduleTime('60', '', now), now + 60 * 60000);
+    assert.equal(scheduleTime('night', '', now), tonight);
+    assert.equal(scheduleTime('night', '', tonight), new Date(2026, 5, 16, 23).getTime());
+    assert.equal(scheduleTime('custom', '2026-06-15T23:00', now), tonight);
+    assert.throws(() => scheduleTime('custom', '', now), /future/);
+    assert.throws(() => scheduleTime('custom', '2026-06-15T22:44', now), /future/);
+    assert.equal(scheduleTime('keep'), undefined);
+    assert.equal(scheduleTime('pause'), null);
+    assert.equal(
+        scheduleChoices(null).some(([choice]) => choice === 'pause'),
+        false
+    );
+    assert.equal(
+        scheduleChoices(tonight).some(([choice]) => choice === 'pause'),
+        true
+    );
+});
 
 const current = { avatar: 'a.png', chat: 'One' };
 const saved = { ...current, id: 'saved', state: 'completed', unread: true };

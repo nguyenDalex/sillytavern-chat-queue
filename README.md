@@ -33,9 +33,9 @@ Queue messages across character chats, close your browser and come back to saved
 | Prioritize a chat | Choose **Generate next** (⇈) to move it ahead of the remaining generations. |
 | Read replies sooner | Choose **Options → First replies first** to save a reply for each chat before generating extra swipes in rounds. |
 | Check progress | Open the **numbered circle** to see pending jobs, [time remaining and the estimated finish time](docs/usage.md#time-estimates). Select a row to open its chat. |
-| Start a batch later | Choose **Pause**, queue messages in different chats, then choose **Resume** or [schedule a start](docs/usage.md#queue-options) under **Options**. You can [edit or reorder](docs/usage.md#editing-and-reordering) waiting messages. |
+| Start a batch later | Choose **Pause**, then queue messages in different chats. Choose **Resume** to start now or use the [arrow beside Resume](docs/schedule.png) to schedule a start. You can [edit or reorder](docs/usage.md#editing-and-reordering) waiting messages. |
 
-Open **Options** at the bottom of the queue to set generation order, start time and optional retries for temporary connection failures. Complete each chat is the default. A scheduled start works with the browser closed. After a server restart, reopen SillyTavern once to reconnect.
+Open **Options** at the bottom of the queue to set generation order, [schedule a start](docs/usage.md#schedule) or enable retries for temporary connection failures. Complete each chat is the default. A scheduled start works with the browser closed. After a server restart, reopen SillyTavern once to reconnect.
 
 **History** shows completed and cancelled entries. A blue dot marks an unread reply, already saved in its original chat. Open the chat to clear its dot, or choose **Mark all read** to clear every dot.
 

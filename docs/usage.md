@@ -10,7 +10,7 @@
 4. Select the **numbered circle** at the end of the top bar to open the dropdown. The count includes waiting, generating and saving items. A moving ring indicates work in progress. An orange dot indicates a problem.
 5. Click any row to open its original chat, including a waiting chat or a saved result. Clear or queue any unsent draft before switching. A strip above the composer shows progress for the current chat.
 
-**Pause** lets the current generation finish. Keep adding messages with **Enter** or **Queue** in other chats. You can also pause an empty queue and build a list before starting. **Resume** starts the next waiting job. Each chat can have one pending message or swipe batch at a time. Both use a snapshot of that chat and a completed save changes its version.
+**Pause** lets the current generation finish. Keep adding messages with **Enter** or **Queue** in other chats. You can also pause an empty queue and build a list before starting. **Resume** starts the next waiting job immediately. Use the arrow beside it to [schedule a start](#schedule). Each chat can have one pending message or swipe batch at a time. Both use a snapshot of that chat and a completed save changes its version.
 
 ![Three paused jobs waiting for Resume](paused.png)
 
@@ -78,11 +78,19 @@ Open the circle and select **Options** at the bottom. **General** contains the q
 - **First replies first** saves each choice as soon as it is ready and moves the remaining work to the back. With two chats and two extra swipes each, the order is A, B, A, B, A, B. New messages take priority over outstanding swipes unless you reorder them. The queue still uses one model call at a time.
 - You can read the first response while swipes continue. To continue the conversation early, stop the remaining swipes first. Changing the saved chat, including its selected swipe, can prevent further writes. The queue checks the full file before each call and save. A conflicting response goes to **Needs review**. Completed batches get one History entry when History is enabled.
 
-**Start time** sets a one-time start for the whole queue. Choose 30 minutes, an hour, the next 11 PM or a custom date and time in your browser’s time zone. Scheduling pauses after the current generation. You can still queue other chats. **Resume** starts now and clears the schedule. To cancel without starting, choose **Cancel schedule and stay paused** in Options.
+**Retry temporary connection failures** is off by default. When enabled, the worker waits 30 seconds after an explicit connection refusal or busy response, then 2 minutes if it happens again. This holds the job’s place. After two unsuccessful retries, the queue marks the job failed and moves on. Retries reuse the captured prompt. The worker never automatically regenerates an interrupted stream, an uncertain result, a changed chat or a failed save.
+
+### Schedule
+
+When the queue is paused, open the arrow beside **Resume**. Choosing **In 30 minutes**, **In 1 hour** or **Next 11 PM** sets a one-time start for the whole queue. For a specific time, choose **Custom date and time**, enter your local date and time, then select **Schedule**.
+
+![Schedule dropdown beside Resume](schedule.png)
+
+The queue header shows the scheduled start. Use the arrow again to change it or choose **Cancel schedule and stay paused**. **Resume** clears the schedule and starts waiting jobs immediately.
+
+You can also set **Schedule** under **Options → General** and choose **Save options** while the queue is running. The current generation finishes before the queue pauses. You can keep adding other chats.
 
 Leave the host, SillyTavern and the model running. You can close every browser tab. The schedule survives a SillyTavern restart, but session credentials stay in memory. Reopen SillyTavern once after a restart to allow generation. A missed start runs when the worker is available and you reconnect.
-
-**Retry temporary connection failures** is off by default. When enabled, the worker waits 30 seconds after an explicit connection refusal or busy response, then 2 minutes if it happens again. This holds the job’s place. After two unsuccessful retries, the queue marks the job failed and moves on. Retries reuse the captured prompt. The worker never automatically regenerates an interrupted stream, an uncertain result, a changed chat or a failed save.
 
 ### Time estimates
 
