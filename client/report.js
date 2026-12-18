@@ -1,4 +1,4 @@
-export const clientVersion = '1.9.0';
+export const clientVersion = '1.10.0';
 const version = (value) => (typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(value) ? value : null);
 const models = new Map([
     ['available', ['Listed']],

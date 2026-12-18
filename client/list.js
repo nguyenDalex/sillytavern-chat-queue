@@ -1,3 +1,4 @@
+import { changeSwipes } from './queue-options.js';
 import { button, el, icon } from './dom.js';
 import { bindTooltips } from './tooltips.js';
 import { bindReordering } from './drag.js';
@@ -33,14 +34,23 @@ function createRow(job, waiting, handlers) {
     function control(actionName, tip, glyph, handler) {
         const b = button('cq-icon', tip, glyph);
         b.dataset.key = actionName;
-        b.onclick = handler ?? (() => {
-            if (actionName === 'cancel' && !job.generated && job.kind !== 'swipe' &&
-                !confirm('Cancel this message? The queued draft will be permanently discarded.')) return;
-            handlers.action(actionName, job.id);
-        });
+        b.onclick =
+            handler ??
+            (() => {
+                if (
+                    actionName === 'cancel' &&
+                    !job.generated &&
+                    job.kind !== 'swipe' &&
+                    !confirm('Cancel this message? The queued draft will be permanently discarded.')
+                )
+                    return;
+                handlers.action(actionName, job.id);
+            });
         controls.append(b);
         return b;
     }
+    if (['waiting', 'running'].includes(job.state) && !job.editing && (job.generated ?? 0) < 9)
+        control('resize', 'Adjust swipes', 'layer-group', () => changeSwipes(job, handlers.update));
     if (job.state === 'waiting') {
         if (waiting > 1) {
             const grip = el('span', 'cq-grip');
@@ -52,6 +62,7 @@ function createRow(job, waiting, handlers) {
         }
         if (!job.editing && job.kind !== 'swipe' && !job.generated)
             control('edit', 'Edit queued message', 'pen', () => handlers.edit(job));
+        if (!job.editing && (job.position > 1 || job.canPrioritize)) control('next', 'Generate next', 'angles-up');
         if (job.position > 1) control('up', 'Move up', 'arrow-up');
         if (job.position < waiting) control('down', 'Move down', 'arrow-down');
         control(
@@ -85,6 +96,14 @@ function createRow(job, waiting, handlers) {
         badge.setAttribute('aria-hidden', 'true');
         item.append(badge);
     }
+    if (job.savedCount && pending(job))
+        item.append(
+            el(
+                'div',
+                'cq-saved-count',
+                job.savedCount === 1 && !job.kind ? 'First reply saved' : job.savedCount + ' saved'
+            )
+        );
     if (job.error) item.append(el('div', 'cq-problem', recoveryNotice(job)));
     item.append(controls);
     return { item, meta };
@@ -148,6 +167,11 @@ function signature({ offline, live, needs, history }) {
             job.preview,
             job.hasReply,
             job.generated,
+            job.canPrioritize,
+            job.replyCount,
+            job.swipeCount,
+            job.savedCount,
+            job.retryAt,
         ])
     );
 }
@@ -184,9 +208,7 @@ export function createJobList(panel, handlers) {
             fragment.append(emptyState(offline));
         } else {
             if (waiting > 1)
-                fragment.append(
-                    el('div', 'cq-help cq-order', 'Drag the grip or use ↑ and ↓ to reorder messages.')
-                );
+                fragment.append(el('div', 'cq-help cq-order', 'Drag to reorder. Use ⇈ to generate next.'));
             for (const job of [...live, ...needs]) appendRow(fragment, job, waiting);
             if (history.length) {
                 appendHistoryHeading(fragment, history, handlers);

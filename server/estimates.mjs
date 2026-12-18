@@ -12,10 +12,31 @@ export function estimateQueue(snapshot, times, now = Date.now()) {
     const estimates = new Map();
     let total = 0;
     let reason;
-    for (const job of jobs) {
-        if (!['waiting', 'running', 'saving'].includes(job.state)) continue;
-        if (job.state === 'saving') continue;
-        if (job.state === 'waiting' && (paused || job.editing)) reason = 'held';
+    // Simulate at most 20 jobs × 10 calls. A batch either yields to the
+    // next chat, returns to its manual position or keeps its place.
+    const calls = jobs
+        .filter((j) => ['waiting', 'running', 'saving'].includes(j.state))
+        .map((job) => ({
+            job,
+            remaining: (job.swipeCount ?? job.replyCount ?? 1) - (job.generated ?? 0),
+            active: job.state === 'running',
+            saving: job.state === 'saving',
+            retryAt: job.retryAt,
+        }));
+    while (calls.length) {
+        const step = calls.shift();
+        const { job } = step;
+        if (step.remaining <= 0) continue;
+        const rotate = job.incremental ?? (snapshot.rounds && !job.generated);
+        if (step.saving) {
+            step.saving = false;
+            calls.push(step);
+            continue;
+        }
+        if (!step.active) {
+            if ((paused && !snapshot.resumeAt) || job.editing) reason = 'held';
+            total = Math.max(total, (snapshot.resumeAt ?? 0) - now, (step.retryAt ?? 0) - now);
+        }
         if (reason) {
             job.etaState = reason;
             continue;
@@ -25,22 +46,30 @@ export function estimateQueue(snapshot, times, now = Date.now()) {
             const samples =
                 times.get(job.model) ??
                 jobs
-                    .filter((row) => row.state === 'completed' && row.model === job.model && !row.kind)
+                    .filter(
+                        (row) =>
+                            row.state === 'completed' && row.model === job.model && !row.kind && !row.replyCount
+                    )
                     .map((row) => row.ended - row.started)
                     .filter((ms) => ms > 0)
                     .slice(0, SAMPLE_LIMIT);
             estimates.set(job.model, samples.length ? median(samples) : null);
         }
         const typical = estimates.get(job.model);
-        const elapsed = job.state === 'running' ? Math.max(0, now - (job.stepStarted ?? job.started)) : 0;
-        const remaining =
-            job.kind === 'swipe' || job.replyCount ? (job.swipeCount ?? job.replyCount) - job.generated : 1;
+        const elapsed = step.active ? Math.max(0, now - (job.stepStarted ?? job.started)) : 0;
         if (!typical) reason = 'learning';
         else if (elapsed >= typical) reason = 'overrun';
         if (reason) job.etaState = reason;
         else {
-            total += typical * remaining - elapsed;
-            job.etaMs = total;
+            total += typical - elapsed;
+            if (--step.remaining === 0) job.etaMs = total;
+            else {
+                const position = step.active ? (job.returnIndex ?? 0) : 0;
+                step.active = false;
+                step.retryAt = undefined;
+                if (rotate) calls.push(step);
+                else calls.splice(position, 0, step);
+            }
         }
     }
     if (!reason && total > 0) snapshot.etaMs = total;

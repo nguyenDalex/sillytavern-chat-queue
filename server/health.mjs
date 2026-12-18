@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { localEndpoint, session } from './model.mjs';
 
-export const pluginVersion = '1.9.0';
+export const pluginVersion = '1.10.0';
 
 // Only query the saved local connection through SillyTavern's normal model
 // list route. Never return model names, addresses, credentials or raw errors.

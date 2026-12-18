@@ -789,3 +789,255 @@ test('no history deletes only the selected account’s history, retains recovery
     await next.work;
     assert.equal(next.get('alice', 'after').state, 'completed');
 });
+
+function options(q, rounds = true, autoRetry = false) {
+    q.action('alice', null, 'options', { rounds, autoRetry });
+}
+function batch(id, n) {
+    return { ...job(id), replyCount: n, generated: 0, alternatives: [] };
+}
+function saved(job) {
+    return { integrity: job.nextIntegrity, revision: 'revision-' + job.generated };
+}
+test('first replies precede extras, yield between saves, and discard each saved output', async (t) => {
+    const calls = [];
+    const writes = [];
+    const { q } = fixture(t, {
+        generate(p) {
+            calls.push(p.id);
+            return { ...result, reply: 'choice' + calls.length };
+        },
+        save(j) {
+            writes.push([j.id, j.generated, j.alternatives.length]);
+            if (writes.length === 1) q.action('alice', null, 'pause');
+            return saved(j);
+        },
+    });
+    q.add(swipes('old', 2));
+    q.add(batch('a', 3));
+    q.add(batch('b', 2));
+    options(q);
+    await q.work;
+    assert.deepEqual(calls, ['a']);
+    const first = q.get('alice', 'a');
+    assert.equal(first.savedCount, 1);
+    assert.ok(first.payload);
+    assert.doesNotMatch(JSON.stringify(first), /choice1/);
+    assert.deepEqual(q.store.waitingIds('alice'), ['b', 'old', 'a']);
+    q.action('alice', null, 'resume');
+    await q.work;
+    assert.deepEqual(calls, ['a', 'b', 'old', 'a', 'b', 'old', 'a']);
+    assert.equal(writes.length, 7);
+    assert.ok(writes.every(([, , n]) => n === 1));
+    assert.equal(q.get('alice', 'a').savedCount, 3);
+    assert.equal(q.get('alice', 'a').payload, undefined);
+    assert.equal(q.list('bob').rounds, false);
+});
+
+test('Generate next interrupts the remaining calls of a normal batch and respects ownership', async (t) => {
+    const calls = [];
+    const { q } = fixture(t, {
+        generate(p) {
+            calls.push(p.id);
+            if (calls.length === 1) {
+                assert.throws(() => q.action('bob', 'c', 'next'), /unavailable/);
+                assert.throws(() => q.action('alice', 'a', 'next'), /waiting/);
+                q.action('alice', 'c', 'next');
+            }
+            return result;
+        },
+    });
+    q.add(batch('a', 3));
+    q.add(job('b'));
+    q.add(job('c'));
+    await q.work;
+    assert.deepEqual(calls, ['a', 'c', 'a', 'a', 'b']);
+});
+
+test('swipe targets can grow and shrink during generation without losing finished choices', async (t) => {
+    const calls = [];
+    const resize = (id, previous, count) => q.action('alice', id, 'resize', { previous, count });
+    const { q } = fixture(t, {
+        generate(p) {
+            calls.push(p.id);
+            if (calls.length === 1) resize('a', 1, 5);
+            if (calls.length === 2) {
+                assert.throws(() => resize('a', 5, 1), /finished/);
+                resize('a', 5, 2);
+            }
+            return result;
+        },
+    });
+    q.add(job('a'));
+    q.add(swipes('b', 4));
+    for (const n of [0, 11, 1.5, '1']) assert.throws(() => resize('b', 4, n));
+    resize('b', 4, 1);
+    assert.throws(() => resize('b', 4, 2), /changed/);
+    await q.work;
+    assert.deepEqual(calls, ['a', 'a', 'b']);
+    assert.equal(q.get('alice', 'a').generated, 2);
+    assert.throws(() => resize('a', 2, 4), /changed/);
+});
+
+test('stop between rounds keeps saved choices and cancels only outstanding calls', async (t) => {
+    const { q } = fixture(t, {
+        generate() {
+            q.action('alice', null, 'pause');
+            return result;
+        },
+        save: saved,
+    });
+    options(q);
+    q.add(batch('a', 3));
+    await q.work;
+    q.action('alice', 'a', 'cancel');
+    const item = q.get('alice', 'a');
+    assert.equal(item.state, 'completed');
+    assert.equal(item.savedCount, 1);
+    assert.equal(item.unread, true);
+    assert.equal(item.message, undefined);
+});
+
+test('schedule survives a restart, never persists credentials and allows immediate resume or cancellation', async (t) => {
+    const calls = [];
+    const { q, open } = fixture(t, {
+        generate(p) {
+            calls.push(p.id);
+            return result;
+        },
+    });
+    const at = Date.now() + 60000;
+    assert.throws(() => q.action('alice', null, 'schedule', { resumeAt: Date.now() - 1 }), /future/);
+    q.action('alice', null, 'schedule', { resumeAt: at });
+    q.add(job('a'));
+    assert.equal(q.list('bob').resumeAt, null);
+    await q.close();
+    const next = open();
+    try {
+        assert.equal(next.list('alice').resumeAt, at);
+        next.store.resumeDue(at);
+        await next.work;
+        assert.equal(next.list('alice').paused, false);
+        assert.deepEqual(calls, []);
+        next.action('alice', null, 'schedule', { resumeAt: at });
+        next.action('alice', null, 'pause');
+        assert.equal(next.list('alice').resumeAt, null);
+        next.connect('alice', {});
+        await next.work;
+        assert.deepEqual(calls, []);
+        next.action('alice', null, 'schedule', { resumeAt: at });
+        next.action('alice', null, 'resume');
+        await next.work;
+        assert.deepEqual(calls, ['a']);
+        assert.equal(next.list('alice').resumeAt, null);
+    } finally {
+        await next.close();
+    }
+});
+
+test('automatic retries wait 30s then 2m, stop after two retries and allow other accounts to run', async (t) => {
+    const calls = [];
+    const { q } = fixture(t, {
+        generate(p) {
+            calls.push(p.id);
+            if (p.id === 'a') return parseReply(new Response(null, { status: 503 }), false, () => {});
+            return result;
+        },
+    });
+    options(q, false, true);
+    q.add(job('a'));
+    q.add(job('b'));
+    q.connect('bob', {});
+    q.add({ ...job('c'), owner: 'bob' });
+    await q.work;
+    assert.deepEqual(calls, ['a', 'c']);
+    for (const delay of [30000, 120000]) {
+        const row = q.get('alice', 'a');
+        assert.equal(row.state, 'waiting');
+        assert.ok(Math.abs(row.retryAt - Date.now() - delay) < 2000);
+        assert.ok(q.wake);
+        q.store.record({ ...row, retryAt: Date.now() - 1 });
+        q.kick();
+        await q.work;
+    }
+    assert.equal(q.get('alice', 'a').state, 'failed');
+    assert.deepEqual(calls, ['a', 'c', 'a', 'a', 'b']);
+});
+
+test('uncertain model outcomes and changed chats never trigger an automatic retry', async (t) => {
+    const { q } = fixture(t, {
+        generate(p) {
+            if (p.id === 'a') throw new Error('stream ended');
+            return parseReply(new Response(null, { status: 502 }), false, () => {});
+        },
+    });
+    options(q, false, true);
+    q.add(job('a'));
+    q.add(job('b'));
+    q.add(job('c'));
+    q.services.check = (j) => {
+        if (j.id === 'c') throw new Error('chat changed');
+    };
+    await q.work;
+    assert.ok(q.list('alice').jobs.every((j) => j.state === 'failed' && !j.retryAt));
+});
+
+test('refusals are manual by default and partial streams never qualify for retries', async (t) => {
+    const { q } = fixture(t, {
+        generate(p) {
+            if (p.id === 'a')
+                return parseReply(
+                    Response.json({ error: { code: 'ECONNREFUSED' } }, { status: 502 }),
+                    false,
+                    () => {}
+                );
+            const stream = [
+                'data: {"choices":[{"delta":{"content":"partial"}}]}',
+                'data: {"error":{"message":"Service Unavailable"},"quota_error":false}',
+                '',
+            ].join('\n');
+            return parseReply(new Response(stream), true, () => {});
+        },
+    });
+    q.add(job('a'));
+    await q.work;
+    assert.equal(q.get('alice', 'a').state, 'failed');
+    assert.match(q.get('alice', 'a').error, /refused/);
+    options(q, false, true);
+    q.connect('alice', {});
+    q.add(job('b'));
+    await q.work;
+    assert.equal(q.get('alice', 'b').state, 'failed');
+    assert.equal(q.get('alice', 'b').retryAt, undefined);
+});
+
+test('turning off retries before a retry is due keeps the prompt for manual recovery', async (t) => {
+    let calls = 0;
+    const { q } = fixture(t, {
+        generate() {
+            calls++;
+            return parseReply(new Response(null, { status: 429 }), false, () => {});
+        },
+    });
+    options(q, false, true);
+    q.add(job('a'));
+    await q.work;
+    q.store.record({ ...q.get('alice', 'a'), retryAt: Date.now() - 1 });
+    options(q, false, false);
+    await q.work;
+    assert.equal(calls, 1);
+    assert.equal(q.get('alice', 'a').state, 'failed');
+    assert.equal(q.get('alice', 'a').message, 'hello');
+});
+
+test('adding a fresh chat leaves a promoted swipe batch ahead of the existing chat', async (t) => {
+    const { q } = fixture(t, {});
+    options(q);
+    q.action('alice', null, 'pause');
+    q.add(job('a'));
+    q.add(swipes('b'));
+    q.add(swipes('c'));
+    q.action('alice', 'b', 'next');
+    q.add(job('d'));
+    assert.deepEqual(q.store.waitingIds('alice'), ['b', 'a', 'd', 'c']);
+});

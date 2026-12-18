@@ -54,7 +54,7 @@ Select the numbered circle and then the **gear** beside the close button. Checks
 
 For a new message, open the arrow on **Queue** and choose **0–9 extra swipes**. Choosing a number returns you to the composer. Press **Enter** or **Queue** when ready. **Queue +3** generates the first response and three alternatives in one queue item. The first response stays selected. The arrow remembers your choice on this browser. Choose **0** for the first response only.
 
-All choices answer the same message using the context captured when you queued it. They are generated one at a time and saved together as one user turn and one assistant turn with native swipes. You can close the browser as soon as the batch is accepted. The server and model must stay running.
+All choices answer the same message using the context captured when you queued it. By default, they are generated one at a time and saved together as one user turn and one assistant turn with native swipes. You can close the browser as soon as the batch is accepted. The server and model must stay running.
 
 Open a saved one-to-one conversation ending with a character’s plain text reply. Select the **wand** beside the composer, choose **Queue swipes for last reply**, pick **1–10** extra swipes and select **Add swipes**. The picker starts at 3 and remembers your last choice on that browser. A greeting by itself is ineligible. Any unsent text in the composer stays there.
 
@@ -64,13 +64,31 @@ The count is the number of additional choices. If the reply already has two choi
 
 SillyTavern builds a swipe prompt without the final assistant reply. The server submits that same prompt once per choice. When a fixed seed is configured, the queue offsets it by the existing choice count and the index of the new choice. A model can still produce identical responses.
 
-Each finished choice is checkpointed in the queue. The server appends the batch to the chat in one verified save. **Pause** takes effect between generations. **Stop** discards the in-flight response and saves any finished choices. **Retry generation** resumes unfinished work. If the conversation changes, the details view lets you copy any retained alternatives.
+Each finished choice is checkpointed in the queue. The default mode appends the batch to the chat in one verified save. **Pause** takes effect between generations. **Stop** discards the in-flight response and saves any finished choices. **Retry generation** resumes unfinished work. If the conversation changes, the details view lets you copy any retained alternatives.
+
+### Queue options
+
+Open the circle and select **Options** at the bottom. These settings follow your SillyTavern account. Select **Save options** to apply changes.
+
+![Generation order, scheduled start and automatic retries](queue-options.png)
+
+**Generation order** applies when a job starts. An existing batch keeps its original mode.
+
+- **Complete each chat** (default) generates the entire batch, then saves it together.
+- **First replies first** saves each choice as soon as it is ready and moves the remaining work to the back. With two chats and two extra swipes each, the order is A, B, A, B, A, B. New messages take priority over outstanding swipes unless you reorder them. The queue still uses one model call at a time.
+- You can read the first response while swipes continue. To continue the conversation early, stop the remaining swipes first. Changing the saved chat, including its selected swipe, can prevent further writes. The queue checks the full file before each call and save. A conflicting response goes to **Needs review**. Completed batches get one History entry when History is enabled.
+
+**Start time** sets a one-time start for the whole queue. Choose 30 minutes, an hour, the next 11 PM or a custom date and time in your browser’s time zone. Scheduling pauses after the current generation. You can still queue other chats. **Resume** starts now and clears the schedule. To cancel without starting, choose **Cancel schedule and stay paused** in Options.
+
+Leave the host, SillyTavern and the model running. You can close every browser tab. The schedule survives a SillyTavern restart, but session credentials stay in memory. Reopen SillyTavern once after a restart to allow generation. A missed start runs when the worker is available and you reconnect.
+
+**Retry temporary connection failures** is off by default. When enabled, the worker waits 30 seconds after an explicit connection refusal or busy response, then 2 minutes if it happens again. This holds the job’s place. After two unsuccessful retries, the queue marks the job failed and moves on. Retries reuse the captured prompt. The worker never automatically regenerates an interrupted stream, an uncertain result, a changed chat or a failed save.
 
 ### Time estimates
 
-The header estimates the time remaining for the queue. Each row estimates when that job will finish, including earlier jobs and all remaining swipes. Estimates use the median duration of up to 12 recent successful calls for this account and model. On upgrade, the queue can use saved history until the first new measurement.
+The header shows time remaining and the approximate finish time on your local clock. The estimates include scheduled waits, retry delays and swipe rotation. Each row estimates when that job will finish, including earlier jobs and all remaining swipes. Estimates use the median duration of up to 12 recent successful calls for this account and model. On upgrade, the queue can use saved history until the first new measurement.
 
-**Learning model speed** means there are no samples yet. **Taking longer than usual** appears when the current generation passes its estimate. Pauses and edit holds suspend forecasts for the affected jobs. Reply length, model loading and other workloads can change the actual time.
+**Learning model speed** means there are no samples yet. **Taking longer than usual** appears when the current generation passes its estimate. Unscheduled pauses and edit holds suspend forecasts for the affected jobs. Reply length, model loading and other workloads can change the actual time.
 
 ### Reading replies
 
@@ -87,6 +105,11 @@ Completed replies are saved in their original chats, including those you haven�
 | ![Two unread replies have blue dots and the read reply has no badge](history.png) | ![The info icon explains that replies are saved and clearing history keeps chats intact](mobile-info.png) |
 
 ### Editing and reordering
+
+- **Adjust swipes** (stacked layers) changes the total extra swipes for a waiting or running job. The original response is separate. You can request 0–9 extras for a new message or 1–10 for a swipe-only batch. The total includes finished choices and the next or current generation. Use **Stop** to keep only finished choices. The original prompt, model and default swipe count stay the same.
+- **Generate next** (⇈) moves a waiting job ahead of other work in your queue, including the remaining calls of an active batch. The in-flight generation finishes first. A paused or scheduled queue stays paused.
+
+![Adjusting a queued swipe count](adjust.png)
 
 - Use the **pencil** on a waiting message to edit it without leaving your current chat. **Save changes** or Ctrl/Cmd+Enter updates the queued text. **Cancel** keeps the original. The queue holds the message at its position while the editor is connected. Earlier messages can finish. Closing the browser without saving allows the original message to run once the hold expires, up to 90 seconds after the last renewal. A server restart also releases the hold.
 - Changes use the original model, connection and prompt context. The edited text is literal. To rebuild context, expand macros or apply new instructions or settings, cancel the item and queue a new one. If the original prompt has no clearly identifiable user turn, the editor leaves it unchanged.
@@ -129,8 +152,8 @@ Chat Queue uses a local SQLite file at `data/_chat-queue/jobs.sqlite` by default
 
 | Job state | What the queue keeps | When it’s removed |
 | --- | --- | --- |
-| Waiting, paused or generating | Message, prompt with chat context, request settings and finished swipes | Generation finishing removes the model request. Pausing keeps pending work until you resume or cancel. |
-| Saving | Message and unsaved results | A verified save removes all message and result text from the queue. The original chat keeps the saved turn. |
+| Waiting, paused or generating | Message, prompt with chat context, request settings and unsaved swipes | Finishing the last generation removes the model request. Pausing keeps pending work until you resume or cancel. |
+| Saving | Message, unsaved results and the prompt if more swipes remain | Each incremental save drops its output text. The final verified save removes all message and result text from the queue. The original chat keeps the saved turn. |
 | Failed, interrupted or awaiting review | Text and request or result data needed for recovery | Retry successfully, dismiss the item or use **Clear data**. Otherwise the recovery window applies. |
 | Completed or cancelled | History details such as chat name, model, timing and unread status, without message previews | Dismiss the entry, clear history or let newer entries push it out of the latest 20 per account. Choose a shorter retention period or **No history** to skip these entries entirely. |
 

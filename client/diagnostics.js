@@ -39,7 +39,7 @@ function privacyOverview() {
         ],
         [
             'After saving',
-            'Messages and swipes stay in the original chat. The queue drops their text. History can keep chat names, model and timing unless you choose No history. No history also removes unread dots. Separate timing samples still include model names and durations.',
+            'Messages and swipes stay in the original chat. The queue drops saved replies. The original prompt stays until the job finishes. History can keep chat names, model and timing unless you choose No history. No history also removes unread dots. Separate timing samples still include model names and durations.',
         ],
         [
             'Your controls',

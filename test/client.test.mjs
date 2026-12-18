@@ -123,3 +123,12 @@ test('saved swipes are acknowledged when their metadata loads, leaving the origi
     assert.deepEqual(loadedReplyIds([saved], current, [message]), ['saved']);
     assert.equal(message.swipe_id, 0);
 });
+
+test('reading an early reply does not acknowledge later incremental swipes before they load', () => {
+    const item = { ...saved, savedCount: 3 };
+    const info = { extra: { chat_queue: { id: item.id } } };
+    const reply = { is_user: false, ...info, swipe_info: [info, info] };
+    assert.deepEqual(loadedReplyIds([item], current, [reply]), []);
+    reply.swipe_info.push(info);
+    assert.deepEqual(loadedReplyIds([item], current, [reply]), [item.id]);
+});

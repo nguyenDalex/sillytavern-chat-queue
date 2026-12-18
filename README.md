@@ -16,7 +16,7 @@ Queue messages across character chats, close your browser and come back to saved
 
 **Chat Queue has its own local SQLite database** (`data/_chat-queue/jobs.sqlite` by default). It stores prompts, including chat context, and unsaved replies in plain text so jobs can continue with the browser closed. There is no separate Chat Queue cloud service.
 
-- **Temporary message storage is the default.** After a successful save, the original SillyTavern chat keeps the message, reply and swipes. The queue discards the model prompt and all message text. Cancelling a draft discards its text immediately. History keeps up to 20 entries per account with details such as chat names, model and timing, without message previews.
+- **Temporary message storage is the default.** After the last successful save of a job, the original SillyTavern chat keeps the message, reply and swipes. The queue discards the model prompt and all message text. With first replies first, the queue keeps the original prompt until the remaining swipes finish or you stop the job. Cancelling a draft discards its text immediately. History keeps up to 20 entries per account with details such as chat names, model and timing, without message previews.
 - **Recovery defaults to 24 hours.** In the queue gear, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused.
 - **History retention** defaults to **Latest 20**. Choose **1 hour**, **24 hours**, **7 days** or **30 days** to expire older entries. Confirm **No history** to clear existing entries, including unread ones, and skip future completed and cancelled entries. Saved chats, recovery items, pending work and separate timing samples stay intact.
 - **Estimated queue storage** in the gear shows counts and sizes for pending jobs, recovery items with unsaved text and history. These figures refresh every five seconds while the dialog is visible. Choose **Clear data** to clean up manually. Confirm to remove your history, unsaved recovery items and timing samples. Saved chats, pending jobs and settings stay intact. [Storage and cleanup details](docs/usage.md#storage-and-access).
@@ -29,8 +29,13 @@ Queue messages across character chats, close your browser and come back to saved
 | Queue a new message | Press **Enter** or choose **Queue**. Each job remembers the selected model and saved connection. **Shift+Enter** adds a line. |
 | Queue extra swipes | Open the [arrow beside Queue](docs/extra.png) and choose 0–9 extra swipes. **Queue +3** gives you the first response and three alternatives in one turn. |
 | Add swipes to a saved reply | Open the **wand** beside the composer and select [Queue swipes for last reply](docs/last-reply.png). Choose 1–10 extra swipes. The current selection stays in place. |
-| Check progress | Open the **numbered circle** to see pending jobs and [time estimates](docs/usage.md#time-estimates). Select a row to open its chat. |
-| Start a batch later | Choose **Pause**, queue messages in different chats, then choose **Resume**. You can [edit or reorder](docs/usage.md#editing-and-reordering) waiting messages. |
+| Adjust swipes | Select the stacked layers on a waiting or running item. Choose the total extra swipes for this job. |
+| Prioritize a chat | Choose **Generate next** (⇈) to move it ahead of the remaining generations. |
+| Read replies sooner | Choose **Options → First replies first** to save a reply for each chat before generating extra swipes in rounds. |
+| Check progress | Open the **numbered circle** to see pending jobs, [time remaining and the estimated finish time](docs/usage.md#time-estimates). Select a row to open its chat. |
+| Start a batch later | Choose **Pause**, queue messages in different chats, then choose **Resume** or [schedule a start](docs/usage.md#queue-options) under **Options**. You can [edit or reorder](docs/usage.md#editing-and-reordering) waiting messages. |
+
+Open **Options** at the bottom of the queue to set generation order, start time and optional retries for temporary connection failures. Complete each chat is the default. A scheduled start works with the browser closed. After a server restart, reopen SillyTavern once to reconnect.
 
 **History** shows completed and cancelled entries. A blue dot marks an unread reply, already saved in its original chat. Open the chat to clear its dot, or choose **Mark all read** to clear every dot.
 
@@ -139,7 +144,7 @@ With the queue running, open a disposable saved character chat, type a short mes
 
 ## Update or remove
 
-**Before upgrading to 1.9.0**, copy any cancelled drafts you want to keep. The first startup removes old history previews and cancelled draft text for all accounts. Existing recovery items without a deadline get the default 24-hour window. Rolling back the plugin cannot restore removed text.
+**Before upgrading from a version older than 1.9.0**, copy any cancelled drafts you want to keep. The first startup removes old history previews and cancelled draft text for all accounts. Existing recovery items without a deadline get the default 24-hour window. Rolling back the plugin cannot restore removed text.
 
 Wait for the queue to finish and back up your chats before updating.
 

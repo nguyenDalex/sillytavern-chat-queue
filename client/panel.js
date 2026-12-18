@@ -1,3 +1,4 @@
+import { queueOptions } from './queue-options.js';
 import { showDiagnostics } from './diagnostics.js';
 import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
@@ -18,7 +19,6 @@ function shortcutSetting(add, submit) {
     } catch {
         /* private browser */
     }
-    const hint = el('small', '');
     const field = composer();
     const originalHint = field.getAttribute('enterkeyhint');
     // Until the first successful poll, leave SillyTavern's native input alone.
@@ -26,7 +26,7 @@ function shortcutSetting(add, submit) {
     let connectedOnce = false;
     function updateShortcut() {
         const on = connectedOnce && toggleEnter.checked;
-        hint.textContent = on ? 'Shift+Enter adds a line' : 'Use the Queue button';
+        setting.title = on ? 'Shift+Enter adds a line' : 'Use the Queue button';
         add.title = on ? 'Queue message (Enter)' : 'Queue message';
         if (on && active() && supportsQueue()) {
             field.setAttribute('enterkeyhint', 'send');
@@ -41,7 +41,7 @@ function shortcutSetting(add, submit) {
         }
         updateShortcut();
     };
-    setting.append(toggleEnter, el('span', '', 'Queue with Enter'), hint);
+    setting.append(toggleEnter, el('span', '', 'Queue with Enter'));
 
     updateShortcut();
     field.addEventListener('focus', updateShortcut);
@@ -96,7 +96,10 @@ export function createPanel(handlers) {
     feedback.setAttribute('role', 'status');
 
     const updateSwipeAction = addSwipeAction(handlers.addSwipes);
-    panel.append(header, feedback, list, setting);
+    const footer = el('div', 'cq-footer');
+    const options = button('cq-link', 'Queue options', 'sliders', 'Options');
+    footer.append(setting, options);
+    panel.append(header, feedback, list, footer);
     document.body.append(panel);
     function position() {
         if (panel.hidden) return;
@@ -132,6 +135,10 @@ export function createPanel(handlers) {
     function render(view, busy) {
         const { offline, paused, live, running, unread, needs, complete, mine } = view;
         setOffline(offline);
+        footer.hidden = offline;
+        options.hidden = view.rounds === undefined;
+        options.onclick = () => queueOptions(view, handlers.update);
+        options.classList.toggle('cq-configured', Boolean(view.rounds || view.autoRetry || view.resumeAt));
         unreadDot.hidden = !unread || offline;
         count.textContent = offline ? '!' : String(live.length);
         badge.classList.toggle('cq-on', live.length > 0);

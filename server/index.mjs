@@ -26,7 +26,7 @@ const idPattern = /^[a-f0-9-]{36}$/i;
 export function jobDetail(job) {
     // For a new turn, the first checkpoint is also stored as the primary
     // response. For Add swipes, every checkpoint is an additional choice.
-    const extras = job.alternatives?.slice(job.replyCount ? 1 : 0);
+    const extras = job.alternatives?.slice(job.replyCount && !job.savedCount ? 1 : 0);
     return { message: job.message, reply: job.reply, swipes: extras?.map((item) => item.reply) };
 }
 
@@ -42,7 +42,7 @@ function openQueue(Queue, getUserDirectories, trySaveChat) {
 
     return new Queue(file, {
         check: (job) => checkTarget(getUserDirectories(job.owner), job),
-        save: (job) => saveTurn(getUserDirectories(job.owner), job, trySaveChat, barrier),
+        save: (job, checkpoint) => saveTurn(getUserDirectories(job.owner), job, trySaveChat, barrier, checkpoint),
         generate,
     });
 }

@@ -37,6 +37,7 @@ function start() {
                 accept(await enqueue(count));
             }),
         action,
+        update: (name, id, options) => action(name, id, options, true),
         open: (job) =>
             perform(async () => {
                 await openChat(job);
@@ -58,7 +59,8 @@ function start() {
     }
 
     // User actions take precedence over in-flight list and read responses.
-    async function perform(operation) {
+    async function perform(operation, propagate = false) {
+        if (busy && propagate) throw new Error('Wait for the current change to finish.');
         if (busy) return;
         busy = true;
         revision++;
@@ -66,6 +68,7 @@ function start() {
         try {
             await operation();
         } catch (error) {
+            if (propagate) throw error;
             panel.warn(error);
         } finally {
             busy = false;
@@ -74,11 +77,11 @@ function start() {
         }
     }
 
-    function action(action, id, options = {}) {
+    function action(action, id, options = {}, inDialog = false) {
         return perform(async () => {
             accept(await request('action', { action, id, ...options }));
-            if (action !== 'pause' && action !== 'resume') await syncCurrent(snapshot.jobs);
-        });
+            if (!inDialog && action !== 'pause' && action !== 'resume') await syncCurrent(snapshot.jobs);
+        }, inDialog);
     }
 
     function submit() {

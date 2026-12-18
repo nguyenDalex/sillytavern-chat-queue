@@ -32,6 +32,11 @@ function summarize(job) {
         'generated',
         'stepStarted',
         'elapsedMs',
+        'retryAt',
+        'retries',
+        'incremental',
+        'savedCount',
+        'steps',
     ];
     const summary = Object.fromEntries(fields.map((key) => [key, job[key]]));
     // History doubles as the stored record. Only explicitly listed metadata survives.
@@ -59,6 +64,9 @@ export class JobStore {
               id TEXT PRIMARY KEY, owner TEXT, position INTEGER, state TEXT, summary TEXT, data TEXT
             );
             CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, paused INTEGER);
+            CREATE TABLE IF NOT EXISTS schedules (
+                owner TEXT PRIMARY KEY, rounds INTEGER DEFAULT 0, retries INTEGER DEFAULT 0, resumeAt INTEGER
+            );
             CREATE TABLE IF NOT EXISTS timings (
                 owner TEXT, model TEXT, samples TEXT, PRIMARY KEY(owner, model)
             );
@@ -67,6 +75,17 @@ export class JobStore {
         // Position belongs to the scheduler. Updates to the job body must
         // preserve the ordering established by a drag or the arrow buttons.
         this.sql = {
+            schedule: db.prepare('SELECT * FROM schedules WHERE owner=?'),
+            options: db.prepare(`INSERT INTO schedules (owner, rounds, retries) VALUES (?,?,?)
+                ON CONFLICT(owner) DO UPDATE SET rounds=excluded.rounds, retries=excluded.retries`),
+            resume: db.prepare(`INSERT INTO schedules (owner, resumeAt) VALUES (?,?)
+                ON CONFLICT(owner) DO UPDATE SET resumeAt=excluded.resumeAt`),
+            due: db.prepare('SELECT owner FROM schedules WHERE resumeAt<=?'),
+            wake: db.prepare(`SELECT min(at) AS at FROM (
+                SELECT resumeAt AS at FROM schedules WHERE resumeAt IS NOT NULL
+                UNION ALL SELECT json_extract(summary,'$.retryAt') FROM jobs
+                WHERE state='waiting' AND json_extract(summary,'$.retryAt')>?
+            )`),
             timings: db.prepare('SELECT model, samples FROM timings WHERE owner=?'),
             samples: db.prepare('SELECT samples FROM timings WHERE owner=? AND model=?'),
             remember: db.prepare('INSERT OR REPLACE INTO timings (owner, model, samples) VALUES (?,?,?)'),
@@ -89,12 +108,17 @@ export class JobStore {
             pause: db.prepare('INSERT OR REPLACE INTO preferences (owner, paused) VALUES (?,?)'),
             running: db.prepare("SELECT data FROM jobs WHERE state='running'"),
             ready: db.prepare(`
-                SELECT j.id, j.owner, j.state FROM jobs j
+                SELECT j.id, j.owner, j.state, json_extract(j.summary,'$.retryAt') AS retryAt FROM jobs j
                 LEFT JOIN preferences p ON j.owner=p.owner
                 WHERE j.state='saving' OR (j.state='waiting' AND coalesce(p.paused,0)=0)
                 ORDER BY CASE WHEN j.state='saving' THEN 0 ELSE 1 END, j.position, j.rowid`),
             waiting: db.prepare("SELECT id FROM jobs WHERE owner=? AND state='waiting' ORDER BY position,rowid"),
-            move: db.prepare("UPDATE jobs SET position=? WHERE id=? AND owner=? AND state='waiting'"),
+            active: db.prepare(
+                "SELECT id FROM jobs WHERE owner=? AND state IN ('waiting','running') ORDER BY position,rowid"
+            ),
+            move: db.prepare(
+                "UPDATE jobs SET position=? WHERE id=? AND owner=? AND state IN ('waiting','running')"
+            ),
             read: db.prepare(`
                 UPDATE jobs SET summary=json_remove(summary,'$.unread'), data=json_remove(data,'$.unread')
                 WHERE owner=? AND id=? AND state='completed'`),
@@ -170,6 +194,7 @@ export class JobStore {
         return {
             jobs: this.sql.list.all(owner).map((row) => JSON.parse(row.summary)),
             paused: this.isPaused(owner),
+            ...this.options(owner),
         };
     }
 
@@ -189,8 +214,42 @@ export class JobStore {
         return Boolean(this.sql.paused.get(owner)?.paused);
     }
 
-    setPaused(owner, paused) {
-        this.sql.pause.run(owner, Number(paused));
+    options(owner) {
+        const row = this.sql.schedule.get(owner);
+        return { rounds: Boolean(row?.rounds), autoRetry: Boolean(row?.retries), resumeAt: row?.resumeAt ?? null };
+    }
+
+    setOptions(owner, rounds, autoRetry) {
+        this.sql.options.run(owner, Number(rounds), Number(autoRetry));
+    }
+
+    setPaused(owner, paused, resumeAt = null) {
+        this.transaction(() => {
+            this.sql.pause.run(owner, Number(paused));
+            this.sql.resume.run(owner, resumeAt);
+        });
+    }
+
+    resumeDue(now) {
+        for (const { owner } of this.sql.due.all(now)) this.setPaused(owner, false);
+    }
+
+    nextWake(now) {
+        return this.sql.wake.get(now).at;
+    }
+
+    activeIds(owner) {
+        return this.sql.active.all(owner).map((row) => row.id);
+    }
+
+    // Persist the verified save and move the unfinished batch in a single commit.
+    yieldBatch(job) {
+        this.transaction(() => {
+            this.record(job);
+            const ids = this.activeIds(job.owner).filter((id) => id !== job.id);
+            ids.push(job.id);
+            ids.forEach((id, position) => this.sql.move.run(position, id, job.owner));
+        });
     }
 
     running() {
@@ -220,7 +279,14 @@ export class JobStore {
         }
     }
 
-    setOrder(owner, ids) {
+    setOrder(owner, ids, includeRunning = false) {
+        // Ordinary drag/arrow moves change waiting slots only. Preserve the
+        // place of an in-flight batch even when its row has an older position.
+        if (!includeRunning) {
+            const waiting = new Set(ids);
+            const order = ids.values();
+            ids = this.activeIds(owner).map((id) => (waiting.has(id) ? order.next().value : id));
+        }
         this.transaction(() => ids.forEach((id, position) => this.sql.move.run(position, id, owner)));
     }
 

@@ -173,12 +173,14 @@ export async function enqueue(swipeCount = 0, replyCount = 1) {
 
 // A tab can miss the saving state entirely. Remember only the job ID and
 // original integrity for the open chat, never a second copy of its contents.
+const follows = (job, here) =>
+    sameChat(job, here) && (job.integrity === here.integrity || job.steps?.includes(here.integrity));
 let watched;
 export function watchCurrent(jobs) {
     const here = active();
     if (!here || watched?.integrity !== here.integrity) watched = undefined;
-    const job = jobs.find((j) => pending(j) && sameChat(j, here) && j.integrity === here.integrity);
-    if (job) watched = { id: job.id, integrity: job.integrity, kind: job.kind };
+    const job = jobs.find((j) => pending(j) && follows(j, here));
+    if (job) watched = { id: job.id, integrity: here.integrity, kind: job.kind };
     if (watched && jobs.some((j) => j.id === watched.id && j.state === 'cancelled')) watched = undefined;
 }
 
@@ -188,7 +190,9 @@ export async function syncCurrent(jobs) {
     const here = active();
     if (!here || preparing || syncing || edited() || document.hidden || document.querySelector('dialog[open]'))
         return;
-    const job = jobs.find((j) => j.state === 'completed' && sameChat(j, here) && j.integrity === here.integrity);
+    const job = jobs.find(
+        (j) => (j.state === 'completed' || j.savedCount) && follows(j, here) && j.savedIntegrity !== here.integrity
+    );
     const missing =
         watched && watched.integrity === here.integrity && !jobs.some((j) => j.id === watched.id) ? watched : null;
     if (!job && !missing) return;
@@ -212,7 +216,12 @@ export async function syncCurrent(jobs) {
             return;
         const draft = composer().value;
         await c.reloadCurrentChat();
-        if (watched?.id === (job ?? missing).id) watched = undefined;
+        if (watched?.id === (job ?? missing).id) {
+            watched =
+                job && pending(job) && matches(here)
+                    ? { id: job.id, kind: job.kind, integrity: active().integrity }
+                    : undefined;
+        }
         if (matches(here) && draft && !composer().value) {
             composer().value = draft;
             composer().dispatchEvent(new Event('input', { bubbles: true }));

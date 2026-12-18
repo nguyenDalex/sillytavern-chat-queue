@@ -83,7 +83,7 @@ function managerEnvironment(root) {
     };
 }
 
-export async function fixture(t, browser, { integrity = true, manager = false } = {}) {
+export async function fixture(t, browser, { integrity = true, manager = false, busyOnce = false } = {}) {
     if (!process.env.ST_DIR)
         throw Error('Set ST_DIR to a clean SillyTavern 1.19.1 checkout with dependencies installed.');
     const src = path.resolve(process.env.ST_DIR);
@@ -129,6 +129,7 @@ export async function fixture(t, browser, { integrity = true, manager = false } 
         let body = '';
         for await (const chunk of req) body += chunk;
         const i = calls.push(JSON.parse(body)) - 1;
+        if (busyOnce && i === 0) return res.writeHead(503).end(JSON.stringify({ error: 'Busy' }));
         await gate.promise;
         res.end(
             JSON.stringify({

@@ -45,3 +45,24 @@ test('an existing installation can use pre-upgrade completed entries from the sa
     );
     assert.equal(snapshot.etaMs, 2000);
 });
+
+test('estimates simulate rotations, scheduled starts, retry delays and a promoted job', () => {
+    const a = { ...waiting, replyCount: 3, generated: 0 };
+    const b = { ...waiting, replyCount: 2, generated: 0 };
+    const snapshot = estimateQueue({ rounds: true, paused: true, resumeAt: 6000, jobs: [a, b] }, times, 1000);
+    assert.equal(a.etaMs, 20000);
+    assert.equal(b.etaMs, 17000);
+    assert.equal(snapshot.etaMs, 20000);
+    const next = estimateQueue(
+        {
+            jobs: [
+                { ...running, returnIndex: 1 },
+                { ...waiting, retryAt: 15000 },
+            ],
+        },
+        times,
+        5000
+    );
+    assert.equal(next.jobs[1].etaMs, 13000);
+    assert.equal(next.etaMs, 37000);
+});

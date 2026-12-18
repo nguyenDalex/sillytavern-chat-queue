@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Problem } from './chat.mjs';
-import { editSlot, withMessage } from './model.mjs';
+import { Refused, editSlot, withMessage } from './model.mjs';
 import { isHistory } from './retention.mjs';
 import { HISTORY_LIMIT, JobStore } from './store.mjs';
 import { estimateQueue } from './estimates.mjs';
 
+const RETRY_DELAYS = [30_000, 120_000];
+const total = (job) => job.swipeCount ?? job.replyCount ?? 1;
 const ACTIVE_LIMIT = 20;
 const UNRESOLVED_LIMIT = 40;
 const EDIT_LEASE_MS = 90_000;
@@ -50,6 +52,8 @@ export class Queue {
             if (this.editors.has(job.id)) job.editing = true;
             if (job.id === this.current?.id) Object.assign(job, this.current.progress);
         }
+        const running = snapshot.jobs.find((j) => j.state === 'running');
+        if (running) running.returnIndex = this.store.activeIds(owner).indexOf(running.id);
         return snapshot.jobs.some(isActive) ? estimateQueue(snapshot, this.store.timings(owner)) : snapshot;
     }
 
@@ -89,7 +93,28 @@ export class Queue {
         const target = this.services.check(job);
         const seedOffset = job.kind === 'swipe' ? target?.rows?.at(-1)?.swipes?.length || 1 : undefined;
         this.store.record({ ...job, seedOffset, state: 'waiting', created: Date.now() });
+        if (job.kind !== 'swipe' && this.store.options(job.owner).rounds)
+            this.prioritizeFirstReplies(job.owner, job.id);
         this.kick();
+    }
+
+    prioritizeFirstReplies(owner, added) {
+        const jobs = this.store.list(owner).jobs.filter((job) => job.state === 'waiting');
+        const first = (job) => job.kind !== 'swipe' && !job.savedCount;
+        if (added) {
+            // Insert only the new item. Keep explicit moves of older jobs intact.
+            const [item] = jobs.splice(
+                jobs.findIndex((job) => job.id === added),
+                1
+            );
+            jobs.splice(jobs.findLastIndex(first) + 1, 0, item);
+        } else {
+            jobs.sort((a, b) => Number(first(b)) - Number(first(a)));
+        }
+        this.store.setOrder(
+            owner,
+            jobs.map((job) => job.id)
+        );
     }
 
     // An editor holds its place in the user's queue. A lost connection can
@@ -179,8 +204,46 @@ export class Queue {
         return this.store.retention.summary(owner);
     }
 
-    action(owner, id, action, { order, target } = {}) {
-        if (action === 'pause' || action === 'resume') {
+    resize(job, count, previous) {
+        if (!['running', 'waiting'].includes(job.state) || this.editors.has(job.id) || previous !== total(job))
+            throw new Problem('The queue changed. Reopen swipe settings.');
+        if (!Number.isInteger(count) || count < 1 || count > 10 || count <= (job.generated ?? 0))
+            throw new Problem('Keep finished choices and at least one more generation. Use Stop to finish now.');
+        const change =
+            job.kind === 'swipe'
+                ? { swipeCount: count, message: 'Add ' + count + (count === 1 ? ' swipe' : ' swipes') }
+                : { replyCount: count };
+        this.store.record({
+            ...job,
+            ...change,
+            generated: job.generated ?? 0,
+            alternatives: job.alternatives ?? [],
+        });
+    }
+
+    action(owner, id, action, { order, target, count, previous, rounds, autoRetry, resumeAt } = {}) {
+        if (
+            (action === 'schedule' || (action === 'options' && resumeAt !== undefined && resumeAt !== null)) &&
+            (!Number.isSafeInteger(resumeAt) || resumeAt <= Date.now() || resumeAt > 8640000000000000)
+        )
+            throw new Problem('Choose a future start time.', 400);
+        if (action === 'options') {
+            if (typeof rounds !== 'boolean' || typeof autoRetry !== 'boolean')
+                throw new Problem('Invalid queue options.', 400);
+            const wasRounds = this.store.options(owner).rounds;
+            this.store.setOptions(owner, rounds, autoRetry);
+            if (rounds && !wasRounds) this.prioritizeFirstReplies(owner);
+            if (resumeAt !== undefined) this.store.setPaused(owner, true, resumeAt);
+        } else if (action === 'schedule') {
+            this.store.setPaused(owner, true, resumeAt);
+        } else if (action === 'resize') {
+            this.resize(this.get(owner, id), count, previous);
+        } else if (action === 'next') {
+            const job = this.get(owner, id);
+            if (job.state !== 'waiting' || this.editors.has(id)) throw new Problem('Choose a waiting job.');
+            // Include a running batch so its remaining calls follow this choice.
+            this.store.setOrder(owner, [id, ...this.store.activeIds(owner).filter((other) => other !== id)], true);
+        } else if (action === 'pause' || action === 'resume') {
             this.store.setPaused(owner, action === 'pause');
         } else if (action === 'clear') {
             this.store.trimHistory(owner, 0);
@@ -195,7 +258,15 @@ export class Queue {
     updateJob(job, action) {
         const { owner, id, state } = job;
         if (action === 'cancel' && ['waiting', 'running'].includes(state)) {
-            if (job.generated) {
+            if (job.savedCount) {
+                this.store.record({
+                    ...job,
+                    state: 'completed',
+                    unread: true,
+                    retryAt: undefined,
+                    retries: undefined,
+                });
+            } else if (job.generated) {
                 // Stop the remaining calls but keep all checkpointed alternatives.
                 this.store.record(this.readyToSave({ ...job, ended: job.alternatives.at(-1).ended }));
             } else this.store.record({ ...job, state: 'cancelled', payload: null, ended: Date.now() });
@@ -207,20 +278,40 @@ export class Queue {
         } else if (action === 'retry' && ['review', 'failed', 'interrupted'].includes(state)) {
             this.checkSpace(job);
             this.services.check(job);
-            this.store.record({ ...job, state: state === 'review' ? 'saving' : 'waiting', error: null });
+            this.store.record({
+                ...job,
+                state: state === 'review' ? 'saving' : 'waiting',
+                error: null,
+                retries: undefined,
+                retryAt: undefined,
+            });
         } else {
             throw new Problem('This action is no longer available.');
         }
     }
 
     nextJob() {
+        const now = Date.now();
+        this.checkedAt = now;
+        this.store.resumeDue(now);
         const blocked = new Set();
         for (const item of this.store.ready()) {
             // Saving a finished reply requires neither a session nor an unpaused queue.
             if (item.state === 'saving') return item;
-            if (this.editors.has(item.id)) blocked.add(item.owner);
+            if (this.editors.has(item.id) || item.retryAt > now) blocked.add(item.owner);
             if (!blocked.has(item.owner) && this.sessions.has(item.owner)) return item;
         }
+    }
+
+    // One timer for all accounts, independent of polling and browser tabs.
+    armWake() {
+        clearTimeout(this.wake);
+        if (this.closed) return;
+        const now = Date.now();
+        const at = this.store.nextWake(this.checkedAt ?? now);
+        if (at == null) return;
+        this.wake = setTimeout(() => this.kick(), Math.max(1, Math.min(60_000, at - now)));
+        this.wake.unref();
     }
 
     kick() {
@@ -244,10 +335,26 @@ export class Queue {
             console.error('[chat-queue] Queue storage error', error.code ?? error.name);
         } finally {
             this.busy = false;
+            try {
+                this.armWake();
+            } catch (error) {
+                console.error('[chat-queue] Could not schedule worker', error.code ?? error.name);
+            }
         }
     }
 
     async run(job) {
+        if (job.retryAt && !this.store.options(job.owner).autoRetry) {
+            // Disabling retries before the timer fires revokes the pending attempt.
+            this.store.record({
+                ...job,
+                state: 'failed',
+                ended: Date.now(),
+                retryAt: undefined,
+                error: 'Automatic retries are off. Check the connection and retry when ready.',
+            });
+            return;
+        }
         const current = { id: job.id, controller: new AbortController(), progress: {} };
         this.current = current;
         try {
@@ -259,13 +366,23 @@ export class Queue {
     }
 
     readyToSave(job) {
-        return { ...job, state: 'saving', nextIntegrity: randomUUID(), payload: null };
+        const more = job.incremental && job.generated < total(job);
+        return { ...job, state: 'saving', nextIntegrity: randomUUID(), payload: more ? job.payload : null };
     }
 
     async generateReply(job, current) {
         const { signal } = current.controller;
         const now = Date.now();
-        const running = { ...job, state: 'running', started: job.generated ? job.started : now, stepStarted: now };
+        // Once a batch starts, changing settings must not reinterpret its checkpoints.
+        const incremental = job.incremental ?? (!job.generated && this.store.options(job.owner).rounds);
+        let running = {
+            ...job,
+            incremental,
+            retryAt: undefined,
+            state: 'running',
+            started: job.generated ? job.started : now,
+            stepStarted: now,
+        };
         this.store.record(running);
         let result;
         try {
@@ -286,6 +403,21 @@ export class Queue {
             );
         } catch (error) {
             if (signal.aborted) return;
+            running = this.get(job.owner, job.id);
+            const attempts = running.retries ?? 0;
+            if (
+                error instanceof Refused &&
+                attempts < RETRY_DELAYS.length &&
+                this.store.options(job.owner).autoRetry
+            ) {
+                this.store.record({
+                    ...running,
+                    state: 'waiting',
+                    retries: attempts + 1,
+                    retryAt: Date.now() + RETRY_DELAYS[attempts],
+                });
+                return;
+            }
             const message =
                 error instanceof Problem
                     ? error.message
@@ -295,24 +427,27 @@ export class Queue {
         }
         if (signal.aborted) return;
 
+        // A resize may have arrived while the model was working.
+        job = this.get(job.owner, job.id);
         const ended = Date.now();
         const elapsed = Math.max(1, ended - now);
         const completed = {
-            ...running,
+            ...job,
+            retries: undefined,
             ended,
             chars: result.reply.length,
             elapsedMs: (job.elapsedMs ?? 0) + elapsed,
         };
         if (job.kind === 'swipe' || job.replyCount) {
             completed.alternatives = [...job.alternatives, { ...result, started: now, ended }];
-            completed.generated = completed.alternatives.length;
-            if (job.replyCount) completed.reply = completed.alternatives[0].reply;
+            completed.generated = (job.savedCount ?? 0) + completed.alternatives.length;
+            if (job.replyCount && !job.savedCount) completed.reply = completed.alternatives[0].reply;
             completed.finish = ['length', 'max_tokens'].includes(job.finish) ? job.finish : result.finish;
         } else Object.assign(completed, result);
 
         // Each model call has its own checkpoint. Return to the scheduler
         // between swipes so pausing, cancelling and restarting are safe.
-        const more = completed.generated < (job.swipeCount ?? job.replyCount);
+        const more = !job.incremental && completed.generated < total(job);
         const checkpoint = more ? { ...completed, state: 'waiting', chars: 0 } : this.readyToSave(completed);
         this.store.record(checkpoint);
         try {
@@ -324,9 +459,9 @@ export class Queue {
     }
 
     async saveReply(job) {
-        let savedIntegrity;
+        let saved;
         try {
-            savedIntegrity = await this.services.save(job);
+            saved = await this.services.save(job, (checkpoint) => this.store.record(checkpoint));
         } catch (error) {
             const message =
                 error instanceof Problem
@@ -334,6 +469,26 @@ export class Queue {
                     : 'Could not verify the chat save. Your reply is available here.';
             this.store.record({ ...job, state: 'review', error: message });
             return;
+        }
+        const savedIntegrity = job.incremental ? saved.integrity : saved;
+        if (job.incremental) {
+            const { revision } = saved;
+            job = {
+                ...job,
+                savedIntegrity,
+                revision,
+                savedCount: job.generated ?? 1,
+                steps: [...(job.steps ?? []), savedIntegrity],
+                reply: undefined,
+                reasoning: undefined,
+                alternatives: [],
+                expectedRevision: undefined,
+                nextIntegrity: undefined,
+            };
+            if (job.savedCount < total(job)) {
+                this.store.yieldBatch({ ...job, state: 'waiting', chars: 0 });
+                return;
+            }
         }
         this.store.record({
             ...job,
@@ -347,6 +502,7 @@ export class Queue {
     async close() {
         this.closed = true;
         clearInterval(this.cleanup);
+        clearTimeout(this.wake);
         for (const id of this.editors.keys()) this.release(id);
         this.current?.controller.abort();
         await this.work;

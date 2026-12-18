@@ -107,7 +107,20 @@ export function withMessage(job, text) {
     return { ...job, message, payload };
 }
 
+// Only explicit refusals before generation are safe to repeat. A timeout,
+// broken stream or generic gateway failure can have an unknown outcome.
+export class Refused extends Problem {
+    constructor() {
+        super('The model connection was refused or busy. Check the model and retry.');
+    }
+}
+
 export async function parseReply(response, stream, progress) {
+    if (response.status === 429 || response.status === 503) throw new Refused();
+    if (response.status === 502) {
+        const data = await response.json().catch(() => null);
+        if (data?.error?.code === 'ECONNREFUSED') throw new Refused();
+    }
     if (!response.ok) fail('SillyTavern returned HTTP ' + response.status + '. Check your connection and retry.');
     let reply = '',
         reasoning = '',
@@ -116,6 +129,12 @@ export async function parseReply(response, stream, progress) {
         bytes = 0;
     const decoder = new TextDecoder();
     function accept(obj) {
+        if (
+            !stream &&
+            obj.quota_error === false &&
+            ['Service Unavailable', 'Too Many Requests'].includes(obj.error?.message)
+        )
+            throw new Refused();
         if (obj.error) fail('The model reported an error. Check the connection and retry.');
         const choice = obj.choices?.[0];
         if (!choice) return;
@@ -175,6 +194,9 @@ export async function generate(payload, connection, signal, progress) {
         redirect: 'error',
         signal,
         body: JSON.stringify(payload),
+    }).catch((error) => {
+        if (error.cause?.code === 'ECONNREFUSED') throw new Refused();
+        throw error;
     });
     const result = await parseReply(response, payload.stream, progress);
     if (!payload.include_reasoning) result.reasoning = '';

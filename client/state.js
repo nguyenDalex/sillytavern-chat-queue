@@ -20,15 +20,21 @@ export function loadedReplyIds(jobs, current, messages) {
     if (!current) return [];
     const unread = jobs.filter((job) => job.unread && sameChat(job, current));
     if (!unread.length) return [];
-    const present = new Set();
+    const present = new Map();
     for (const message of messages) {
         if (message.is_user) continue;
-        present.add(message.extra?.chat_queue?.id);
+        const id = message.extra?.chat_queue?.id;
+        if (id) present.set(id, Math.max(1, present.get(id) ?? 0));
         if (Array.isArray(message.swipe_info)) {
-            for (const info of message.swipe_info) present.add(info?.extra?.chat_queue?.id);
+            const counts = new Map();
+            for (const info of message.swipe_info) {
+                const key = info?.extra?.chat_queue?.id;
+                if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+            }
+            for (const [key, count] of counts) present.set(key, count);
         }
     }
-    return unread.filter((job) => present.has(job.id)).map((job) => job.id);
+    return unread.filter((job) => (present.get(job.id) ?? 0) >= (job.savedCount ?? 1)).map((job) => job.id);
 }
 
 const duration = (ms) => {
@@ -44,6 +50,16 @@ export function etaText({ etaMs, etaState }) {
     const minutes = Math.ceil(seconds / 60);
     if (minutes < 60) return '~' + minutes + 'm left';
     return '~' + Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm left';
+}
+
+export function clock(time, now = Date.now()) {
+    const at = new Date(time);
+    const today = at.toDateString() === new Date(now).toDateString();
+    return at.toLocaleString(undefined, {
+        ...(today ? {} : { month: 'short', day: 'numeric' }),
+        hour: 'numeric',
+        minute: '2-digit',
+    });
 }
 
 export function recoveryNotice(job) {
@@ -86,6 +102,7 @@ export function status(job, now = Date.now()) {
         const prefix = ['length', 'max_tokens'].includes(job.finish) ? 'Token limit · ' : '';
         return prefix + (elapsed >= 0 && elapsed < 1000 ? '<1s' : duration(elapsed));
     }
+    if (job.state === 'waiting' && job.retryAt) return 'Retry ' + job.retries + '/2 · ' + clock(job.retryAt, now);
     if (job.state === 'waiting') return ['Position ' + job.position, eta].filter(Boolean).join(' · ');
     return '';
 }
@@ -108,6 +125,16 @@ export function describeQueue(snapshot, current, offline = false) {
         .filter(pending)
         .map((job) => (job.state === 'waiting' ? { ...job, position: ++waiting } : job));
     const running = live.length - waiting;
+    const batch = live.find((j) => j.state === 'running');
+    if (
+        batch &&
+        !batch.incremental &&
+        !batch.returnIndex &&
+        (batch.replyCount ?? batch.swipeCount ?? 1) > (batch.generated ?? 0) + 1
+    ) {
+        const next = live.find((j) => j.state === 'waiting');
+        if (next) next.canPrioritize = true;
+    }
     const needs = jobs.filter((job) => job.error);
     const history = jobs.filter(recent);
     const unread = history.filter((job) => job.unread).length;
@@ -139,7 +166,20 @@ export function describeQueue(snapshot, current, offline = false) {
         unread,
         complete,
         summary,
-        eta: offline || paused ? '' : etaText(snapshot),
+        rounds: snapshot.rounds,
+        autoRetry: snapshot.autoRetry,
+        resumeAt: snapshot.resumeAt,
+        eta: offline
+            ? ''
+            : [
+                  snapshot.resumeAt ? 'Starts ' + clock(snapshot.resumeAt) : '',
+                  !paused || snapshot.resumeAt ? etaText(snapshot) : '',
+                  snapshot.etaMs && (!paused || snapshot.resumeAt)
+                      ? 'Finish ≈ ' + clock(Date.now() + snapshot.etaMs)
+                      : '',
+              ]
+                  .filter(Boolean)
+                  .join(' · '),
         hasChat: Boolean(current),
         mine: live.find((job) => sameChat(job, current)),
     };

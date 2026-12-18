@@ -650,6 +650,11 @@ test(
         await page.locator('#chat .mes.last_mes').filter({ hasText: 'Saturn' }).waitFor();
         assert.equal(await field.inputValue(), 'Preserve this draft');
         await field.fill('');
+        await page.locator('#cq-badge').tap();
+        await page.getByRole('button', { name: 'Queue options' }).tap();
+        await page.getByLabel('Generation order').selectOption('1');
+        await page.getByRole('button', { name: 'Save options' }).tap();
+        await page.getByRole('button', { name: 'Close queue' }).tap();
         await page.locator('#extensionsMenuButton').tap();
         await page.locator('#cq-wand-swipes').tap();
         await page.locator('.cq-swipe-count').selectOption('2');
@@ -661,5 +666,115 @@ test(
         await page.getByText('History (0)', { exact: true }).waitFor();
         assert.equal(await history.inputValue(), '-1');
         assert.equal(site.rows(examples[0])[3].swipes.length, 3);
+    }
+);
+
+test(
+    'rounds save each choice, resize and prioritize on mobile, and start with Chromium closed',
+    { timeout: 80000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser);
+        const page = await open(browser, site.url, true);
+        const tap = (name) => page.getByRole('button', { name, exact: true }).tap();
+        await select(page, examples[0]);
+        await page.locator('#cq-badge').tap();
+        await tap('Queue options');
+        const dialog = page.locator('dialog.cq-job-settings');
+        await dialog.getByLabel('Generation order').selectOption('1');
+        await dialog.getByLabel('Start time', { exact: true }).selectOption('30');
+        await dialog.getByRole('checkbox').check();
+        await capture(dialog, 'queue-options');
+        await tap('Save options');
+        await page.locator('.cq-eta').filter({ hasText: 'Starts' }).waitFor();
+        await tap('Close queue');
+        for (const item of examples) {
+            if (item !== examples[0]) await select(page, item);
+            await choose(page, item, 1, true);
+            await page.locator('#send_textarea').press('Enter');
+            await until(async () => (await page.locator('#send_textarea').inputValue()) === '', 'submitted');
+        }
+        await page.locator('#cq-badge').tap();
+        const rows = page.locator('.cq-waiting');
+        await rows.nth(2).waitFor();
+        await rows.nth(2).getByRole('button', { name: 'Generate next' }).tap();
+        await rows.first().filter({ hasText: 'Piper' }).waitFor();
+        await rows.nth(1).getByRole('button', { name: 'Adjust swipes' }).tap();
+        await dialog.getByLabel('Extra swipes').selectOption('1');
+        await capture(dialog, 'adjust');
+        await tap('Save count');
+        await rows.nth(1).filter({ hasText: 'First response only' }).waitFor();
+        await page.setViewportSize({ width: 320, height: 720 });
+        assert.ok(await page.locator('.cq-list').evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await capture(page.locator('#cq-menu'), 'rounds-mobile');
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.equal(site.calls.length, 0);
+        await tap('Resume queue');
+        await until(() => site.calls.length === 1, 'priority generation');
+        assert.match(JSON.stringify(site.calls[0]), /first line/);
+        await page.locator('.cq-running').getByRole('button', { name: 'Adjust swipes' }).tap();
+        await dialog.getByLabel('Extra swipes').selectOption('3');
+        await tap('Save count');
+        await dialog.waitFor({ state: 'hidden' });
+        await tap('Pause queue');
+        await page.getByRole('button', { name: 'Resume queue' }).waitFor();
+        site.release();
+        await page.locator('#chat .mes.last_mes').filter({ hasText: 'Saturn' }).waitFor();
+        await page.getByText('First reply saved', { exact: true }).waitFor();
+        assert.equal(site.calls.length, 1);
+        assert.equal(site.rows(examples[2])[3].swipes.length, 1);
+        await tap('Queue options');
+        assert.equal(await dialog.getByLabel('Generation order').inputValue(), '1');
+        assert.ok(await dialog.getByRole('checkbox').isChecked());
+        await dialog.getByLabel('Start time', { exact: true }).selectOption('custom');
+        await tap('Save options');
+        await dialog.getByText(/future date/).waitFor();
+        await dialog.getByLabel('Custom start time').evaluate((el) => {
+            const time = new Date(Date.now() + 5000);
+            el.value = new Date(time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+        });
+        await tap('Save options');
+        await page.locator('.cq-eta').filter({ hasText: 'Finish' }).waitFor();
+        await browser.close();
+        assert.equal(site.calls.length, 1);
+        await until(() => site.rows(examples[2])[3]?.swipes.length === 3, 'scheduled swipes');
+        assert.deepEqual(
+            examples.map((item) => site.rows(item)[3].swipes.length),
+            [1, 2, 3]
+        );
+        assert.deepEqual(
+            site.calls.map((call) => examples.findIndex((item) => JSON.stringify(call).includes(item[3]))),
+            [2, 0, 1, 2, 1, 2]
+        );
+    }
+);
+
+test(
+    'a busy model retries with the browser closed and keeps the original prompt',
+    { timeout: 85000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { busyOnce: true });
+        const page = await open(browser, site.url);
+        await select(page, examples[0]);
+        await page.locator('#cq-badge').click();
+        await page.getByRole('button', { name: 'Queue options' }).click();
+        await page.locator('.cq-job-settings').getByRole('checkbox').check();
+        await page.getByRole('button', { name: 'Save options' }).click();
+        await page.getByRole('button', { name: 'Close queue' }).click();
+        await page.locator('#send_textarea').fill(examples[0][3]);
+        await page.locator('#send_textarea').press('Enter');
+        await page.locator('.cq-strip').filter({ hasText: 'Retry 1/2' }).waitFor();
+        await browser.close();
+        assert.equal(site.calls.length, 1);
+        site.release();
+        await new Promise((r) => setTimeout(r, 5000));
+        assert.equal(site.calls.length, 1);
+        await until(() => site.rows(examples[0]).length === 4, 'retry after 30 seconds');
+        assert.equal(site.calls.length, 2);
+        assert.deepEqual(site.calls[0].messages, site.calls[1].messages);
+        assert.equal(site.rows(examples[0])[3].swipes.length, 1);
     }
 );

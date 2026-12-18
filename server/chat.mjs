@@ -80,6 +80,15 @@ export function anchor(dirs, ref, view) {
 
 export function checkTarget(dirs, job) {
     const chat = readChat(dirs, job);
+    // Each incremental write records its exact output digest before calling
+    // SillyTavern. A crash after the rename can be verified without retaining
+    // previous swipe text or accepting unrelated changes in the same chat.
+    if (job.incremental) {
+        if (job.expectedRevision === chat.revision) return { ...chat, saved: true };
+        if (chat.revision !== job.revision) throw changed();
+        if (job.kind === 'swipe' || job.savedCount) validateSwipeTarget(chat.rows);
+        return chat;
+    }
     if (job.kind === 'swipe') {
         const last = chat.rows.at(-1);
         const ids = swipeSlots(last, job.id);
@@ -126,11 +135,33 @@ export function hasJob(message, id) {
 
 export function canReloadSaved(rows, { id, integrity, kind }, view) {
     if (rows[0].chat_metadata.integrity === integrity) return false;
+    if (canReloadSwipes(rows, id, view)) return true;
     const generated = kind === 'swipe' ? swipeSlots(rows.at(-1), id).length : undefined;
     return canReload(rows, { id, integrity, kind, generated }, view);
 }
 
+// A tab may have missed several rounds. Reload only when every new
+// choice belongs to this job and the full visible history is unchanged.
+function canReloadSwipes(rows, id, view) {
+    const last = rows.at(-1);
+    const before = view?.swipes?.length;
+    return Boolean(
+        before &&
+        before < last.swipes?.length &&
+        matchesHistory(rows.slice(1), view.history) &&
+        JSON.stringify(last.swipes.slice(0, before)) === JSON.stringify(view.swipes) &&
+        last.swipes.slice(before).every((_, i) => last.swipe_info?.[before + i]?.extra?.chat_queue?.id === id)
+    );
+}
+
 export function canReload(rows, job, view) {
+    if (
+        job.incremental &&
+        view &&
+        (view.integrity === job.integrity || job.steps?.includes(view.integrity)) &&
+        canReloadSwipes(rows, job.id, view)
+    )
+        return true;
     if (!view || view.integrity !== job.integrity) return false;
     if (job.kind === 'swipe') {
         const last = rows.at(-1);
@@ -206,7 +237,7 @@ function appendSwipes(message, job) {
     );
     job.alternatives.forEach((choice, i) => {
         message.swipes.push(choice.reply);
-        message.swipe_info.push(replyInfo(job, choice, i));
+        message.swipe_info.push(replyInfo(job, choice, (job.savedCount ?? 0) + i));
     });
 }
 
@@ -276,11 +307,12 @@ export function nativeSaveBarrier(router) {
 // atomically and schedules native backups. We compare the full file instead of
 // just its header, then rotate the integrity ID so old tabs fail native checks.
 // No await between the revision check and the atomic replacement.
-export async function saveTurn(dirs, job, nativeSave, barrier) {
-    if (job.kind === 'swipe') {
+export async function saveTurn(dirs, job, nativeSave, barrier, checkpoint) {
+    const append = job.kind === 'swipe' || job.savedCount;
+    if (append) {
         if (
             !job.alternatives?.length ||
-            job.alternatives.length !== job.generated ||
+            job.alternatives.length !== job.generated - (job.savedCount ?? 0) ||
             job.alternatives.some((choice) => !choice.reply?.trim())
         )
             throw new Problem('Missing swipe text.');
@@ -291,12 +323,17 @@ export async function saveTurn(dirs, job, nativeSave, barrier) {
             const metadata = current.rows[0].chat_metadata;
             metadata.integrity = job.nextIntegrity ?? randomUUID();
             metadata.tainted = true;
-            if (job.kind === 'swipe') appendSwipes(current.rows.at(-1), job);
+            if (append) appendSwipes(current.rows.at(-1), job);
             else current.rows.push(...turn(job));
+            if (job.incremental) {
+                job.expectedRevision = hash(current.rows.map((row) => JSON.stringify(row)).join('\n'));
+                checkpoint(job);
+            }
             await nativeSave(current.rows, current.file, true, job.owner, current.card, dirs.backups);
         }
         const verified = checkTarget(dirs, job);
         if (!verified.saved) throw new Problem('Save could not be verified. Your reply was retained.');
-        return verified.rows[0].chat_metadata.integrity;
+        const integrity = verified.rows[0].chat_metadata.integrity;
+        return job.incremental ? { integrity, revision: verified.revision } : integrity;
     });
 }

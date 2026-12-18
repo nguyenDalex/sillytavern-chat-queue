@@ -40,7 +40,7 @@ function fixture(t) {
     const barrier = nativeSaveBarrier({
         stack: [{ route: { path: '/save', methods: { post: true }, stack: [layer] } }],
     });
-    return { file, dirs, job, layer, save: (fn = write) => saveTurn(dirs, job, fn, barrier) };
+    return { file, dirs, job, layer, save: (fn = write) => saveTurn(dirs, job, fn, barrier, () => {}) };
 }
 
 test('rendering swipe zero is harmless but a changed selection or draft fails closed', (t) => {
@@ -211,4 +211,80 @@ test('a new message batch writes one turn with native swipe choices and retries 
     assert.equal(rows.at(-1).swipe_info.length, 3);
     job.alternatives[2].reply = 'Changed';
     await assert.rejects(save(), /changed/);
+});
+
+test('a committed round can be replayed once without duplication, and any intervening edit stops the next append', async (t) => {
+    const { job, dirs, file, save } = fixture(t);
+    Object.assign(job, {
+        integrity: 'before',
+        incremental: true,
+        generated: 1,
+        replyCount: 3,
+        alternatives: [{ reply: job.reply, started: 2, ended: 3 }],
+        nextIntegrity: 'round-one',
+    });
+    const first = await save();
+    assert.equal(first.integrity, 'round-one');
+    assert.equal(job.expectedRevision, first.revision);
+    assert.deepEqual(await save(() => assert.fail('duplicate pair')), first);
+    const view = {
+        integrity: first.integrity,
+        history: readChat(dirs, job)
+            .rows.slice(1)
+            .map((m) => [m.is_user, m.name, m.mes, 0]),
+        swipes: ['Answer'],
+    };
+    Object.assign(job, {
+        steps: [first.integrity],
+        savedCount: 1,
+        generated: 2,
+        expectedRevision: undefined,
+        revision: first.revision,
+        reply: undefined,
+        alternatives: [{ reply: 'B', started: 4, ended: 5 }],
+        nextIntegrity: 'round-two',
+    });
+    const second = await save();
+    assert.deepEqual(await save(() => assert.fail('duplicate swipe')), second);
+    const rows = readChat(dirs, job).rows;
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows[3].swipes, ['Answer', 'B']);
+    assert.equal(canReload(rows, job, view), true);
+    assert.equal(canReloadSaved(rows, { ...job, integrity: view.integrity }, view), true);
+    assert.equal(canReload(rows, job, { ...view, swipes: ['Changed'] }), false);
+    assert.equal(canReload(rows, job, { ...view, integrity: 'unrelated' }), false);
+    Object.assign(job, {
+        steps: [first.integrity, second.integrity],
+        savedCount: 2,
+        generated: 3,
+        expectedRevision: undefined,
+        revision: second.revision,
+        alternatives: [{ reply: 'C', started: 6, ended: 7 }],
+        nextIntegrity: 'round-three',
+    });
+    rows.push({ is_user: true, mes: 'I continued here.' });
+    const edited = rows.map((row) => JSON.stringify(row)).join('\n');
+    fs.writeFileSync(file, edited);
+    await assert.rejects(save(), /changed/);
+    assert.equal(fs.readFileSync(file, 'utf8'), edited);
+});
+
+test('incremental swipe-only writes keep the selected alternative and append to the verified revision', async (t) => {
+    const { job, dirs, save, view } = swipeFixture(t);
+    const [a, b] = job.alternatives;
+    Object.assign(job, { incremental: true, generated: 1, alternatives: [a], nextIntegrity: 'new-a' });
+    const first = await save();
+    Object.assign(job, {
+        savedCount: 1,
+        revision: first.revision,
+        generated: 2,
+        alternatives: [b],
+        expectedRevision: undefined,
+        nextIntegrity: 'new-b',
+    });
+    await save();
+    const { rows } = readChat(dirs, job);
+    assert.equal(rows.at(-1).mes, 'Selected');
+    assert.deepEqual(rows.at(-1).swipes, ['First', 'Selected', 'New A', 'New B']);
+    assert.equal(canReload(rows, job, view), true);
 });

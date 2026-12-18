@@ -311,11 +311,6 @@ dialog.cq-review,
     height: 17px;
     accent-color: var(--cq-accent);
 }
-.cq-enter small {
-    color: var(--cq-muted);
-    margin-left: auto;
-    font-size: 12px;
-}
 .cq-panel button,
 .cq-review button {
     border-radius: 8px;
@@ -681,9 +676,6 @@ dialog.cq-editor {
         width: 20px;
         height: 20px;
     }
-    .cq-enter small {
-        font-size: 11px;
-    }
     #cq-add {
         padding: 5px 8px;
         font-size: 13px;
@@ -742,9 +734,6 @@ dialog.cq-editor {
     #cq-add i {
         display: inline;
         font-size: 16px;
-    }
-    .cq-enter small {
-        display: none;
     }
 }
 
@@ -1018,4 +1007,95 @@ dialog.cq-review .cq-report pre {
     .cq-privacy summary { padding: 12px 0; }
     .cq-report .cq-control { min-height: 44px; }
     .cq-storage select { width: min(58%, 158px); max-width: 58%; min-height: 44px; }
+}
+
+.cq-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--cq-border);
+    padding-right: 8px;
+}
+#cq-menu .cq-footer .cq-enter {
+    border: 0;
+    gap: 6px;
+    padding-right: 4px;
+}
+#cq-menu .cq-configured,
+.cq-saved-count {
+    color: var(--cq-accent);
+}
+.cq-saved-count {
+    padding-left: 58px;
+    font-size: 12px;
+}
+.cq-job-settings .cq-fields {
+    margin-top: 14px;
+}
+.cq-job-settings .cq-fields b {
+    display: block;
+    font-size: 13px;
+}
+.cq-job-settings .cq-option-field {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 6px 0;
+    font-size: 16px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--cq-border);
+    color: var(--cq-text);
+    background: var(--cq-hover);
+}
+.cq-job-settings .cq-retry {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+}
+.cq-retry input { accent-color: var(--cq-accent); }
+.cq-panel .cq-controls.cq-movable {
+    display: flex;
+    flex-wrap: wrap;
+}
+.cq-movable .cq-meta {
+    flex-basis: 100%;
+    order: -1;
+    margin: 0 0 2px 53px;
+}
+.cq-movable .cq-grip { margin-right: auto; }
+@media (max-width: 365px) {
+    .cq-movable .cq-grip { width: 34px; }
+    #cq-menu .cq-movable .cq-icon { min-width: 36px; }
+    #cq-menu .cq-movable { gap: 2px; }
+}
+@media (max-width: 450px), (pointer: coarse) {
+    .cq-panel .cq-head {
+        display: grid;
+        grid-template-columns: 1fr auto auto auto;
+        row-gap: 0;
+    }
+    .cq-panel .cq-heading {
+        display: contents;
+    }
+    .cq-panel .cq-heading strong {
+        grid-column: 1;
+        grid-row: 1;
+    }
+    .cq-panel .cq-summary,
+    .cq-panel .cq-eta {
+        grid-column: 1 / -1;
+        line-height: 1.45;
+    }
+    .cq-panel .cq-summary { grid-row: 2; }
+    .cq-panel .cq-eta { grid-row: 3; }
+    .cq-panel .cq-head > button { grid-row: 1; }
+}
+@media (max-width: 350px) {
+    .cq-panel .cq-heading strong { font-size: 15px; }
+    .cq-panel .cq-head > .cq-control { padding: 0 6px; }
 }
