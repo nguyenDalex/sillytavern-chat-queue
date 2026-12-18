@@ -1037,12 +1037,14 @@ dialog.cq-review .cq-report pre {
     font-size: 13px;
 }
 .cq-job-settings .cq-option-field {
+    width: 100%;
+    margin: 6px 0;
+}
+.cq-job-settings input.cq-option-field {
     display: block;
     box-sizing: border-box;
-    width: 100%;
     min-width: 0;
     min-height: 44px;
-    margin: 6px 0;
     font-size: 16px;
     padding: 6px 10px;
     border-radius: 8px;
@@ -1076,7 +1078,7 @@ dialog.cq-review .cq-report pre {
 @media (max-width: 450px), (pointer: coarse) {
     .cq-panel .cq-head {
         display: grid;
-        grid-template-columns: 1fr auto auto auto;
+        grid-template-columns: 1fr auto auto;
         row-gap: 0;
     }
     .cq-panel .cq-heading {
@@ -1098,4 +1100,88 @@ dialog.cq-review .cq-report pre {
 @media (max-width: 350px) {
     .cq-panel .cq-heading strong { font-size: 15px; }
     .cq-panel .cq-head > .cq-control { padding: 0 6px; }
+}
+
+/* The queue stays usable when the server is unavailable. */
+.cq-footer .cq-link { margin-inline-start: auto; }
+dialog.cq-tabbed[open] {
+    display: flex;
+    flex-direction: column;
+    width: min(464px, 94vw);
+    overflow: hidden;
+    padding: 0;
+}
+.cq-tabbed > .cq-diag-line {
+    padding: 12px 12px 6px 20px;
+}
+.cq-tabbed > .cq-diag-line .cq-link {
+    width: 36px;
+    min-height: 36px;
+    font-size: 16px;
+}
+.cq-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 20px;
+    border-bottom: 1px solid var(--cq-border);
+}
+.cq-tabs .cq-tab {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 8px 8px 0 0;
+    border-bottom: 2px solid transparent;
+    color: var(--cq-muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+.cq-tabs .cq-tab[aria-selected=true] {
+    color: var(--cq-accent);
+    border-color: currentColor;
+    background: color-mix(in srgb, var(--cq-accent) 8%, transparent);
+}
+.cq-tabs .cq-tab:disabled { opacity: .5; cursor: default; }
+.cq-tabbed .cq-settings-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px 20px 20px;
+    scrollbar-width: thin;
+}
+.cq-tabbed .cq-fields { margin: 0; }
+.cq-manual-clear {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--cq-border);
+}
+.cq-manual-clear button.cq-control { color: var(--cq-warn); }
+.cq-storage .cq-diag-line select { width: min(55%, 178px); }
+
+/* Keep the native picker on touch devices and reserve space for its arrow. */
+dialog.cq-review select {
+    appearance: none;
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    cursor: pointer;
+    min-height: 44px;
+    padding: 8px 36px 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--cq-text) 30%, transparent);
+    border-radius: 8px;
+    background: var(--cq-hover) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%237edbc6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+    color: var(--cq-text);
+    font-size: 16px;
+    text-overflow: ellipsis;
+}
+dialog.cq-review select:hover { border-color: var(--cq-accent); }
+dialog.cq-review select:focus-visible,
+.cq-tabs .cq-tab:focus-visible { outline: 2px solid var(--cq-accent); outline-offset: -2px; }
+dialog.cq-review select:disabled { opacity: .65; cursor: default; }
+@media (max-width: 410px) {
+    .cq-tabbed .cq-settings-body { padding: 14px; }
+    .cq-tabbed > .cq-diag-line { padding: 6px 8px 2px 14px; }
+    .cq-tabs { margin: 0 14px; }
+    .cq-storage label.cq-diag-line,
+    .cq-manual-clear { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; }
+    .cq-storage .cq-diag-line select { width: 100%; max-width: 100%; }
+}
+@media (forced-colors: active) {
+    dialog.cq-review select { appearance: auto; background-image: none; }
 }

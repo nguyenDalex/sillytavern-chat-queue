@@ -63,7 +63,7 @@ export function clock(time, now = Date.now()) {
 }
 
 export function recoveryNotice(job) {
-    if (job.expiresAt === null) return job.error + ' No automatic expiry. Retry, dismiss or clear data.';
+    if (job.expiresAt === null) return job.error + ' No automatic expiry. Retry, dismiss or use Clear data now.';
     if (!job.expiresAt) return job.error;
     return job.error + ' Unsaved queue data expires ' + new Date(job.expiresAt).toLocaleString() + '.';
 }

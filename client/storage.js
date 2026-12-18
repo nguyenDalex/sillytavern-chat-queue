@@ -46,7 +46,7 @@ function confirmClear(items) {
     const warning = recovery ? ' This permanently discards unsaved text in recovery items.' : '';
     return confirm(
         [
-            'Clear queue data for this account?',
+            'Clear queue data now for this account?',
             '',
             'History entries: ' + history,
             'Recovery items: ' + recovery,
@@ -57,7 +57,7 @@ function confirmClear(items) {
     );
 }
 
-export function createStorage(dialog, run, onChange) {
+export function createStorage(dialog, panel, run, onChange) {
     const section = el('section', 'cq-storage');
     section.setAttribute('aria-label', 'Queue storage');
     const usage = el('div', 'cq-usage');
@@ -67,9 +67,16 @@ export function createStorage(dialog, run, onChange) {
     const note = el('div', 'cq-diag-note');
     const status = el('div', 'cq-diag-note');
     status.setAttribute('role', 'status');
-    const footer = el('div', 'cq-diag-line');
-    const clear = button('cq-control', 'Clear data', 'trash-can', 'Clear data');
-    footer.append(el('span', 'cq-diag-note', 'Remove history, recovery items and timing estimates.'), clear);
+    const footer = el('div', 'cq-diag-line cq-manual-clear');
+    const clear = button('cq-control', 'Clear data now', 'trash-can', 'Clear data now');
+    footer.append(
+        el(
+            'span',
+            'cq-diag-note',
+            'Manually remove history and unsaved recovery items and reset timing estimates. Saved chats and pending jobs stay intact.'
+        ),
+        clear
+    );
     section.append(usage, freshness, recovery.label, history.label, note, footer, status);
 
     let current;
@@ -89,15 +96,16 @@ export function createStorage(dialog, run, onChange) {
         renderUsage(data.usage);
         history.select.value = String(data.history);
         recovery.select.value = String(data.recovery);
-        note.textContent =
-            (data.recovery
-                ? 'Recovery applies to future errors.'
-                : 'Future recovery items keep text indefinitely.') +
-            (data.history === NO_HISTORY
-                ? ' Completed and cancelled items disappear immediately. Saved chats stay intact.'
+        const recoveryRule = data.recovery
+            ? 'New recovery items expire automatically after ' + hours.get(data.recovery) + '.'
+            : 'New recovery items stay until resolved or dismissed.';
+        const historyRule =
+            data.history === NO_HISTORY
+                ? 'Completed and cancelled items disappear immediately.'
                 : data.history
-                  ? ' Cleanup includes unread history. Saved chats stay intact.'
-                  : ' History keeps up to 20 entries.');
+                  ? 'History expires after ' + hours.get(data.history) + ', including unread entries.'
+                  : 'Only the latest 20 history entries are kept.';
+        note.textContent = recoveryRule + ' ' + historyRule;
     }
 
     // Refresh only the figures. Leave focused controls, confirmations and status messages alone.
@@ -107,12 +115,12 @@ export function createStorage(dialog, run, onChange) {
         poll = undefined;
     }
     async function refreshUsage() {
-        if (poll || document.hidden || !dialog.open || section.hidden || run.disabled) return;
+        if (poll || panel.hidden || document.hidden || !dialog.open || section.hidden || run.disabled) return;
         const controller = new AbortController();
         poll = controller;
         try {
             const data = await request('storage', { usageOnly: true }, controller.signal);
-            if (poll !== controller || !dialog.open || section.hidden) return;
+            if (poll !== controller || panel.hidden || !dialog.open || section.hidden) return;
             current.usage = data.usage;
             renderUsage(data.usage);
         } catch {
@@ -177,7 +185,7 @@ export function createStorage(dialog, run, onChange) {
     clear.onclick = () =>
         update(async () => {
             const { items } = await request('clear-preview');
-            if (!dialog.open || !confirmClear(items)) return;
+            if (!dialog.open || panel.hidden || !confirmClear(items)) return;
             render(await request('clear-data', { items }));
             status.textContent = 'Queue data cleared. Saved chats and pending jobs are unchanged.';
             onChange();
@@ -195,5 +203,5 @@ export function createStorage(dialog, run, onChange) {
             return 'Storage unavailable. Run checks again.';
         }
     }
-    return { section, load };
+    return { section, load, setVisible: (visible) => (visible ? refreshUsage() : stopPoll()) };
 }

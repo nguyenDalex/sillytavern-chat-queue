@@ -7,7 +7,7 @@ For security concerns, follow SECURITY.md. Remove real messages, tokens, URLs an
 
 ### Environment
 
-Open the queue circle, select the gear and use **Copy diagnostics**. Review the report before pasting it here. If the gear is unavailable, include the versions manually.
+Open the queue circle, select **Options → Diagnostics → Preview report** and review the text before choosing **Copy diagnostics**. If Diagnostics is unavailable, include the versions manually.
 
 - Chat Queue version
 - SillyTavern version and deployment type

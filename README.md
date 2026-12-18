@@ -17,9 +17,9 @@ Queue messages across character chats, close your browser and come back to saved
 **Chat Queue has its own local SQLite database** (`data/_chat-queue/jobs.sqlite` by default). It stores prompts, including chat context, and unsaved replies in plain text so jobs can continue with the browser closed. There is no separate Chat Queue cloud service.
 
 - **Temporary message storage is the default.** After the last successful save of a job, the original SillyTavern chat keeps the message, reply and swipes. The queue discards the model prompt and all message text. With first replies first, the queue keeps the original prompt until the remaining swipes finish or you stop the job. Cancelling a draft discards its text immediately. History keeps up to 20 entries per account with details such as chat names, model and timing, without message previews.
-- **Recovery defaults to 24 hours.** In the queue gear, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused.
+- **Recovery defaults to 24 hours.** Under **Options → Diagnostics**, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused.
 - **History retention** defaults to **Latest 20**. Choose **1 hour**, **24 hours**, **7 days** or **30 days** to expire older entries. Confirm **No history** to clear existing entries, including unread ones, and skip future completed and cancelled entries. Saved chats, recovery items, pending work and separate timing samples stay intact.
-- **Estimated queue storage** in the gear shows counts and sizes for pending jobs, recovery items with unsaved text and history. These figures refresh every five seconds while the dialog is visible. Choose **Clear data** to clean up manually. Confirm to remove your history, unsaved recovery items and timing samples. Saved chats, pending jobs and settings stay intact. [Storage and cleanup details](docs/usage.md#storage-and-access).
+- **Options → Diagnostics → Estimated queue storage** shows counts and sizes for pending jobs, recovery items with unsaved text and history. These figures refresh every five seconds while the Diagnostics tab is visible. Automatic cleanup follows your recovery and history settings. Choose **Clear data now** to clean up manually. Confirm to remove your history, unsaved recovery items and timing samples. Saved chats, pending jobs and settings stay intact. [Storage and cleanup details](docs/usage.md#storage-and-access).
 - **At the model** — Your configured model service receives the prompt. If that service forwards requests to a cloud provider, the provider can receive it too. Check your model service’s settings if you need local-only processing.
 
 ## Using the queue
@@ -64,7 +64,7 @@ https://github.com/nguyenDalex/sillytavern-chat-queue
 
 Choose **Install just for me** or **Install for all users**. The manager installs the browser controls and opens **Set up Chat Queue**. If the guide closes, open the **!** circle and choose **Set up server plugin**. You can keep using normal Send and Enter until the queue first connects.
 
-Choose **Standard** for a native installation or **Docker Compose** for a [mounted host installation](#docker-compose). Reopen the instructions any time from the queue gear under **Setup guide**. The guide warns about BackgroundGen and multiple Chat Queue browser copies. [Resolve installation conflicts](docs/usage.md#installation-conflicts).
+Choose **Standard** for a native installation or **Docker Compose** for a [mounted host installation](#docker-compose). Reopen the instructions any time from **Options → Diagnostics → Setup guide**. The guide warns about BackgroundGen and multiple Chat Queue browser copies. [Resolve installation conflicts](docs/usage.md#installation-conflicts).
 
 **Already using the ZIP?** Follow [Update or remove](#update-or-remove) to avoid loading the browser extension twice. The older 1.6.3 beta ZIP uses [manual setup](#manual-setup).
 
@@ -84,7 +84,7 @@ Choose **Standard** for a native installation or **Docker Compose** for a [mount
    ```
 
 3. Review the file list and configuration change in the terminal. Type **yes** to apply. Enter alone cancels. Append `--dry-run` to preview without a prompt or changes.
-4. Restart SillyTavern as usual. Leave the guide open to verify the server automatically. If your session expired, refresh and sign back in. Select your saved local **Custom Chat Completion** connection and check the [queue gear](docs/usage.md#queue-diagnostics).
+4. Restart SillyTavern as usual. Leave the guide open to verify the server automatically. If your session expired, refresh and sign back in. Select your saved local **Custom Chat Completion** connection and check [Options → Diagnostics](docs/usage.md#queue-diagnostics).
 
 ![Setup guide showing the default profile command and Verify setup](docs/setup.png)
 
@@ -119,7 +119,7 @@ Use this for Docker, custom data or configuration paths, and ZIP installs. Docke
    ```
 
    For a **standalone ZIP install** without the extension manager, omit `server` to install both components. The installer copies the browser files to `public/scripts/extensions/third-party/ChatQueue` and the plugin to `plugins/ChatQueue`. Without `--configure`, it leaves your configuration alone. You can also copy the contents of `client/` and `server/` into those directories yourself.
-3. Review the preview and type **yes** to apply. Restart SillyTavern, refresh and open the queue gear to run checks.
+3. Review the preview and type **yes** to apply. Restart SillyTavern, refresh and open **Options → Diagnostics** to run checks.
 
 <details>
 <summary>Using Docker Compose?</summary>
@@ -134,7 +134,7 @@ volumes:
   - ./plugins:/home/node/app/plugins
 ```
 
-The installer uses Node.js on the host. The running container needs Node.js with built-in SQLite. Restart the service from the Compose directory with `docker compose restart sillytavern` (adjust the service name if necessary). Refresh and check the gear as in step 3. For other layouts, copy the components manually into the corresponding mounted folders.
+The installer uses Node.js on the host. The running container needs Node.js with built-in SQLite. Restart the service from the Compose directory with `docker compose restart sillytavern` (adjust the service name if necessary). Refresh and check **Options → Diagnostics** as in step 3. For other layouts, copy the components manually into the corresponding mounted folders.
 
 </details>
 
@@ -148,7 +148,7 @@ With the queue running, open a disposable saved character chat, type a short mes
 
 Wait for the queue to finish and back up your chats before updating.
 
-- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command for your installation type and scope, restart and refresh. For Docker, use the [host commands](#docker-compose). The gear shows both versions.
+- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command for your installation type and scope, restart and refresh. For Docker, use the [host commands](#docker-compose). **Options → Diagnostics** shows both versions.
 - **ZIP install** — Repeat [manual setup](#manual-setup) with the new source. The installer recognizes previous installations by a marker file. It stops at an unrecognized directory.
 - **Switching from ZIP to the manager** — Move the old browser folder `public/scripts/extensions/third-party/ChatQueue` (Compose host `extensions/ChatQueue`) outside the extensions directory, refresh and use the Git URL above. Keep the installed server folder and queue database. The server command updates the existing installer-managed plugin.
 
@@ -181,7 +181,7 @@ We use [zero-trust principles](SECURITY.md#setup-and-recovery) to limit what set
 
 ## Support
 
-If the queue is offline, open the **gear** and choose **Run checks**. Open **Privacy overview** to see how the queue handles your data. Choose **Preview report** to review the exact versions and check results before using **Copy diagnostics** for a bug report. Keep private chat content, server logs and the queue database out of public issues.
+If the queue is offline, open **Options → Diagnostics** and choose **Run checks**. Open **Privacy overview** to see how the queue handles your data. Choose **Preview report** to review the exact versions and check results before using **Copy diagnostics** for a bug report. Keep private chat content, server logs and the queue database out of public issues.
 
 [Security and private reporting](SECURITY.md) · [Contributing and testing](CONTRIBUTING.md)
 

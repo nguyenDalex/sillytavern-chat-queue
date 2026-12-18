@@ -2,6 +2,7 @@
 
 ## 1.10.0 (unreleased)
 
+- Combine General and Diagnostics under **Options**, add dropdown arrows and label the manual cleanup action **Clear data now**.
 - Add optional **First replies first** with verified incremental saves and rotation between chats.
 - Adjust waiting or running swipe counts and choose **Generate next** for a waiting chat.
 - Schedule a one-time start and opt into two bounded retries for explicit connection refusals or busy responses.

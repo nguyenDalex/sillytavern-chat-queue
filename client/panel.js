@@ -1,5 +1,4 @@
 import { queueOptions } from './queue-options.js';
-import { showDiagnostics } from './diagnostics.js';
 import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
 import { button, el, icon } from './dom.js';
@@ -86,9 +85,7 @@ export function createPanel(handlers) {
     heading.append(el('strong', '', 'Chat queue'), summary, eta);
     const pause = button('cq-control', 'Pause queue');
     const close = button('cq-icon', 'Close queue', 'xmark');
-    const gear = button('cq-icon', 'Queue diagnostics', 'gear');
-    gear.onclick = () => showDiagnostics(handlers.refresh);
-    header.append(heading, pause, gear, close);
+    header.append(heading, pause, close);
 
     const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);
     const { setting, updateShortcut, setOffline } = shortcutSetting(add, handlers.submit);
@@ -135,9 +132,7 @@ export function createPanel(handlers) {
     function render(view, busy) {
         const { offline, paused, live, running, unread, needs, complete, mine } = view;
         setOffline(offline);
-        footer.hidden = offline;
-        options.hidden = view.rounds === undefined;
-        options.onclick = () => queueOptions(view, handlers.update);
+        options.onclick = () => queueOptions(view, handlers.update, handlers.refresh);
         options.classList.toggle('cq-configured', Boolean(view.rounds || view.autoRetry || view.resumeAt));
         unreadDot.hidden = !unread || offline;
         count.textContent = offline ? '!' : String(live.length);

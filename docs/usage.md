@@ -20,19 +20,19 @@ You can cancel a waiting item or stop generation before the saving step. Stoppin
 
 After you install from the [Git URL](../README.md#install), the setup window checks whether the matching server plugin is already running. Choose **Standard** or [Docker Compose](../README.md#docker-compose) under **Installation type**. The server owner can copy the command for their own profile or the global installation. For ZIP installs, replace the example directory with your actual host path. For custom layouts, follow [manual setup](../README.md#manual-setup).
 
-If the browser blocks clipboard access, select the command and copy it manually. Run it from the SillyTavern folder on the server. Read the preview and type **yes** to approve, or press Enter to cancel. Leave the guide open during restart. It checks the server automatically every four seconds until the matching worker is ready or paused. You can also choose **Verify setup** to retry immediately. Closing the guide stops these checks. See [uninstall and rollback](../README.md#uninstall-or-roll-back) for recovery. Verification checks the worker without generating a reply. If the guide is closed, select the **!** circle and choose **Set up server plugin**. A version mismatch also shows this button in diagnostics. When installed, use **Setup guide** in the queue gear to reopen the instructions.
+If the browser blocks clipboard access, select the command and copy it manually. Run it from the SillyTavern folder on the server. Read the preview and type **yes** to approve, or press Enter to cancel. Leave the guide open during restart. It checks the server automatically every four seconds until the matching worker is ready or paused. You can also choose **Verify setup** to retry immediately. Closing the guide stops these checks. See [uninstall and rollback](../README.md#uninstall-or-roll-back) for recovery. Verification checks the worker without generating a reply. If the guide is closed, select the **!** circle and choose **Set up server plugin**. A version mismatch also shows this button in diagnostics. When installed, use **Setup guide** in **Options → Diagnostics** to reopen the instructions.
 
 ### Installation conflicts
 
 - **BackgroundGen** can run a server plugin even when its browser extension is disabled. The setup guide and diagnostics check the extension list and the local `/api/plugins/bg-gen/health` route independently. Finish its jobs, disable BackgroundGen in **Manage extensions**, and have the server owner move `SillyTavern-BackgroundGen-Server` completely outside `plugins/` before restarting. Renaming it inside the folder can still leave it active. Keep the folder private if you plan to restore it.
 - **Multiple browser copies** can load when a ZIP and an Extension Manager install overlap. The installer checks standard shared and profile folders for `ChatQueue` and `sillytavern-chat-queue` before installing or updating. Keep one browser copy per account. Separate profiles may each have a local copy. If you keep the manager version, move the old ZIP client outside the extensions folder, refresh and install only the server component. Keep `plugins/ChatQueue` and the queue database intact.
-- Select **Run checks** again from the gear after restarting. The checks cover known installation paths and BackgroundGen. Custom folders, other generation extensions and proxies can require manual review. Chat Queue never disables other plugins automatically. Conflict warnings are excluded from **Copy diagnostics**.
+- Select **Run checks** again from **Options → Diagnostics** after restarting. The checks cover known installation paths and BackgroundGen. Custom folders, other generation extensions and proxies can require manual review. Chat Queue never disables other plugins automatically. Conflict warnings are excluded from **Copy diagnostics**.
 
 Until the first successful connection, the queue controls stay out of the composer and Enter keeps its normal behavior. If the connection drops later in the same tab, pressing Enter keeps your draft in the composer. Use **Send** for a foreground generation.
 
 ## Queue diagnostics
 
-Select the numbered circle and then the **gear** beside the close button. Checks run when you open the dialog. Select **Run checks** to refresh the checks and your [storage summary](#storage-and-access). The gear remains available when the server plugin is offline.
+Select the numbered circle and choose **Options → Diagnostics**. Checks run the first time you open this tab. Switch back to **General** to continue editing queue options. Select **Run checks** to refresh the checks and your [storage summary](#storage-and-access). When the server plugin is offline, **Options** opens directly to **Diagnostics**.
 
 ![Queue diagnostics with the storage estimate, recovery window and history retention controls](diagnostics.png)
 
@@ -42,7 +42,7 @@ Select the numbered circle and then the **gear** beside the close button. Checks
 - **Privacy overview** explains where prompts go, what stays on the server and which records you can clear.
 - **Preview report** shows the exact text before you choose **Copy diagnostics**. The report contains only version numbers and predefined statuses. It excludes conversations, character and account names, model IDs, API addresses, keys and raw errors. If the browser blocks clipboard access, select the report shown in the dialog. Review the report before sharing it. Nothing is posted automatically.
 
-![Privacy overview in the queue gear](privacy.png)
+![Privacy overview in the Diagnostics tab](privacy.png)
 
 ![Diagnostics report ready to review and copy](report.png)
 
@@ -68,7 +68,7 @@ Each finished choice is checkpointed in the queue. The default mode appends the 
 
 ### Queue options
 
-Open the circle and select **Options** at the bottom. These settings follow your SillyTavern account. Select **Save options** to apply changes.
+Open the circle and select **Options** at the bottom. **General** contains the queue controls. **Diagnostics** contains setup, checks, privacy and storage. These settings follow your SillyTavern account. Select **Save options** to apply changes.
 
 ![Generation order, scheduled start and automatic retries](queue-options.png)
 
@@ -98,7 +98,7 @@ Completed replies are saved in their original chats, including those you haven�
 
 **Mark all read** appears beside **Clear history** when you have unread replies. It marks the current unread entries as read across your devices. Later replies stay unread. Use **×** to dismiss a single history entry. Both actions keep the saved conversation intact.
 
-**Queue complete** appears when at least one saved reply is in History, the queue is unpaused and no jobs are pending or need attention. **Clear history** removes completed and cancelled entries and unread markers from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items. Set **History retention** in the gear to remove older entries automatically.
+**Queue complete** appears when at least one saved reply is in History, the queue is unpaused and no jobs are pending or need attention. **Clear history** removes completed and cancelled entries and unread markers from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items. Set **History retention** in **Options → Diagnostics** to remove older entries automatically.
 
 | History on desktop | Clear history tooltip on mobile |
 | --- | --- |
@@ -133,10 +133,10 @@ Use the queue pencil to change a pending prompt. Avoid editing saved messages, r
 
 ### Recovery
 
-**Retry or copy unsaved text before the deadline shown in your local time.** Open the queue gear and use **Recovery window** to choose how long future failed, interrupted and review items stay available. Changes save automatically for this SillyTavern account across devices.
+**Retry or copy unsaved text before the deadline shown in your local time.** Open **Options → Diagnostics** and use **Recovery window** to choose how long future failed, interrupted and review items stay available. Changes save automatically for this SillyTavern account across devices.
 
 - **1 hour**, **24 hours** (default) and **7 days** delete the recovery item automatically after that window.
-- **Until dismissed** keeps unsaved text indefinitely until you retry successfully, dismiss the item or use **Clear data**.
+- **Until dismissed** keeps unsaved text indefinitely until you retry successfully, dismiss the item or use **Clear data now**.
 
 Changing the setting leaves existing items on their original schedules. A new failure after a retry uses the current setting. Completed and cancelled jobs always lose their message text immediately.
 
@@ -154,31 +154,31 @@ Chat Queue uses a local SQLite file at `data/_chat-queue/jobs.sqlite` by default
 | --- | --- | --- |
 | Waiting, paused or generating | Message, prompt with chat context, request settings and unsaved swipes | Finishing the last generation removes the model request. Pausing keeps pending work until you resume or cancel. |
 | Saving | Message, unsaved results and the prompt if more swipes remain | Each incremental save drops its output text. The final verified save removes all message and result text from the queue. The original chat keeps the saved turn. |
-| Failed, interrupted or awaiting review | Text and request or result data needed for recovery | Retry successfully, dismiss the item or use **Clear data**. Otherwise the recovery window applies. |
+| Failed, interrupted or awaiting review | Text and request or result data needed for recovery | Retry successfully, dismiss the item or use **Clear data now**. Otherwise the recovery window applies. |
 | Completed or cancelled | History details such as chat name, model, timing and unread status, without message previews | Dismiss the entry, clear history or let newer entries push it out of the latest 20 per account. Choose a shorter retention period or **No history** to skip these entries entirely. |
 
 Cancelling discards the queued draft. Stopping a batch with finished choices saves those choices first. On upgrade, the plugin removes existing history previews and cancelled draft text and gives older recovery items 24 hours from first startup. Back up any wanted drafts before upgrading.
 
 #### History retention
 
-Open the queue gear and select **History retention**. The default is **Latest 20**, which keeps the 20-entry limit without an age limit. Choose **1 hour**, **24 hours**, **7 days** or **30 days**. The setting follows your account across devices.
+Open **Options → Diagnostics** and select **History retention**. The default is **Latest 20**, which keeps the 20-entry limit without an age limit. Choose **1 hour**, **24 hours**, **7 days** or **30 days**. The setting follows your account across devices.
 
 Confirming applies the window to existing and future history, including unread entries. Older entries disappear immediately. Age starts when the job enters history after a verified save or cancellation. Switching back to **Latest 20** preserves remaining entries. This setting leaves pending jobs, recovery items, timing samples and saved chats alone.
 
-Choose **No history** to skip completed and cancelled entries. Confirming immediately removes existing History for your account across devices, including unread entries. The queue no longer shows unread dots or **Queue complete**. Replies and swipes still appear in the original chat. Switching back only affects future entries. Timing samples for estimates remain separate and can be removed with **Clear data**, which also removes unsaved recovery items.
+Choose **No history** to skip completed and cancelled entries. Confirming immediately removes existing History for your account across devices, including unread entries. The queue no longer shows unread dots or **Queue complete**. Replies and swipes still appear in the original chat. Switching back only affects future entries. Timing samples for estimates remain separate and can be removed with **Clear data now**, which also removes unsaved recovery items.
 
 The worker checks for expired items on startup and every minute, even with no tabs open. If the plugin is stopped or uninstalled, the database stays on disk and cleanup waits until the plugin runs again.
 
 #### Estimated queue storage
 
-The gear shows the number and approximate size of pending jobs, recovery items containing unsaved text and history entries. The total measures the two JSON records stored for each job on this account, including metadata. SQLite overhead, timing samples, settings, backups and saved chats are excluded. The SQLite file can stay the same size after cleanup because it can reuse freed space.
+**Options → Diagnostics** shows the number and approximate size of pending jobs, recovery items containing unsaved text and history entries. The total measures the two JSON records stored for each job on this account, including metadata. SQLite overhead, timing samples, settings, backups and saved chats are excluded. The SQLite file can stay the same size after cleanup because it can reuse freed space.
 
-The figures refresh every five seconds while the gear dialog is open and the tab is visible. The automatic request asks your SillyTavern server for counts and byte totals for your account. It does not fetch messages, names or settings, contact the model or start waiting jobs. If a refresh fails, the figures stay visible with a retry notice.
+The figures refresh every five seconds while the Diagnostics tab is visible. The automatic request asks your SillyTavern server for counts and byte totals for your account. It does not fetch messages, names or settings, contact the model or start waiting jobs. If a refresh fails, the figures stay visible with a retry notice.
 
 Choose **Run checks** to refresh the settings and rerun diagnostics. Changing either setting or clearing data also refreshes the estimate. **Copy diagnostics** excludes storage figures and both settings.
 
 - **Clear history** removes only completed and cancelled entries.
-- **Queue gear → Clear data** shows how many history and recovery items will be removed. Confirming permanently discards those items, including unsaved replies, and resets timing estimates for your account. If the list changes, review it again. To remove pending work, cancel it separately.
+- **Options → Diagnostics → Clear data now** shows how many history and recovery items will be removed. Confirming permanently discards those items, including unsaved replies, and resets timing estimates for your account. If the list changes, review it again. To remove pending work, cancel it separately.
 - Both actions preserve SillyTavern chats, pending jobs, the pause setting, both cleanup preferences and browser preferences. Neither affects another account. The timing records hold up to 12 durations per account and model and contain no prompts or replies.
 
 The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers stay in memory. The queue directory and file use owner-only permissions. Protect the data volume and backups like your original chats. Clearing queue records does not erase existing backups, SillyTavern logs or records kept by your model service.

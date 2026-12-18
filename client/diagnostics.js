@@ -43,7 +43,7 @@ function privacyOverview() {
         ],
         [
             'Your controls',
-            'Clear data removes history, recovery items and timing samples for this account. It leaves pending jobs, saved chats, backups and provider logs alone. Preview report shows exactly what you can copy. Nothing is sent automatically to support.',
+            'Clear data now removes history, recovery items and timing samples for this account. It leaves pending jobs, saved chats, backups and provider logs alone. Preview report shows exactly what you can copy. Nothing is sent automatically to support.',
         ],
     ]) {
         details.append(el('strong', '', title), el('p', '', text));
@@ -92,13 +92,7 @@ function reportPreview() {
     };
 }
 
-export function showDiagnostics(onChange) {
-    const dialog = el('dialog', 'cq-review cq-diagnostics');
-    dialog.setAttribute('aria-label', 'Queue diagnostics');
-    const header = el('div', 'cq-diag-line');
-    const close = button('cq-link', 'Close diagnostics', 'xmark');
-    close.onclick = () => dialog.close();
-    header.append(el('strong', '', 'Queue diagnostics'), close);
+export function createDiagnostics(dialog, panel, onChange) {
     const status = el('div', 'cq-diag-note');
     status.setAttribute('role', 'status');
     const list = el('div', 'cq-diag-list');
@@ -111,7 +105,7 @@ export function showDiagnostics(onChange) {
     const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
     const preview = reportPreview();
     actions.append(setup, run, preview.toggle);
-    const storage = createStorage(dialog, run, onChange);
+    const storage = createStorage(dialog, panel, run, onChange);
     async function refresh() {
         run.disabled = storage.section.hidden = setup.hidden = true;
         preview.reset();
@@ -146,9 +140,6 @@ export function showDiagnostics(onChange) {
         run.disabled = false;
     }
     run.onclick = refresh;
-    dialog.append(header, status, list, privacyOverview(), actions, preview.panel, storage.section);
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
-    refresh();
+    panel.append(status, list, privacyOverview(), actions, preview.panel, storage.section);
+    return { refresh, setVisible: storage.setVisible };
 }

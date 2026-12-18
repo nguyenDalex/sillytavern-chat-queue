@@ -30,7 +30,7 @@ export function setupResult(health) {
     const issue = checks({ ...health, model: undefined }).find((row) => row.hint);
     if (issue) return { message: issue.hint };
     if (!health.database || !health.integrity || !health.http || !health.sqlite)
-        return { message: 'Could not verify the server. Open Queue diagnostics for details.' };
+        return { message: 'Could not verify the server. Open Options → Diagnostics for details.' };
     return {
         ready: true,
         message:

@@ -1,4 +1,5 @@
 import { button, el } from './dom.js';
+import { createDiagnostics } from './diagnostics.js';
 import { clock } from './state.js';
 
 function picker(label, entries, selected) {
@@ -19,7 +20,11 @@ function settings(title, submit, saveLabel) {
     const cancel = button('cq-control', 'Cancel', null, 'Cancel');
     const save = button('cq-control cq-save', saveLabel, null, saveLabel);
     actions.append(cancel, save);
-    dialog.append(el('strong', '', title), fields, error, actions);
+    const heading = el('div', 'cq-diag-line');
+    heading.append(el('strong', '', title));
+    const body = el('div', 'cq-settings-body');
+    body.append(fields, error, actions);
+    dialog.append(heading, body);
     document.body.append(dialog);
     dialog.onclose = () => dialog.remove();
     cancel.onclick = () => dialog.close();
@@ -36,10 +41,64 @@ function settings(title, submit, saveLabel) {
             save.disabled = cancel.disabled = false;
         }
     };
-    return { fields, show: () => dialog.showModal() };
+    return { dialog, heading, body, fields, save, show: () => dialog.showModal() };
 }
 
-export function queueOptions(view, update) {
+function addTabs({ dialog, heading, body, save }, available, refresh) {
+    dialog.classList.add('cq-diagnostics', 'cq-tabbed');
+    const close = button('cq-link', 'Close options', 'xmark');
+    heading.append(close);
+
+    const tabs = el('div', 'cq-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Queue options');
+    const panels = [body, el('div', 'cq-settings-body')];
+    let diagnostics;
+    function select(index) {
+        if (save.disabled) return;
+        for (const [i, tab] of buttons.entries()) {
+            tab.setAttribute('aria-selected', String(i === index));
+            tab.tabIndex = i === index ? 0 : -1;
+            panels[i].hidden = i !== index;
+        }
+        if (index === 1 && !diagnostics) {
+            diagnostics = createDiagnostics(dialog, panels[1], refresh);
+            diagnostics.refresh();
+        } else diagnostics?.setVisible(index === 1);
+    }
+    const buttons = ['General', 'Diagnostics'].map((name, i) => {
+        const tab = button('cq-tab', name, null, name);
+        const panel = panels[i];
+        tab.id = 'cq-tab-' + i;
+        panel.id = 'cq-panel-' + i;
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-controls', panel.id);
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tab.id);
+        tab.disabled = i === 0 && !available;
+        tab.onclick = () => select(i);
+        tab.onkeydown = (event) => {
+            if (!available || save.disabled) return;
+            const keys = { ArrowLeft: 1 - i, ArrowRight: 1 - i, Home: 0, End: 1 };
+            if (!Object.hasOwn(keys, event.key)) return;
+            event.preventDefault();
+            const next = keys[event.key];
+            select(next);
+            buttons[next].focus();
+        };
+        tabs.append(tab);
+        return tab;
+    });
+    dialog.insertBefore(tabs, body);
+    dialog.append(panels[1]);
+    select(available ? 0 : 1);
+    buttons[available ? 0 : 1].autofocus = true;
+    close.onclick = () => {
+        if (!save.disabled) dialog.close();
+    };
+}
+
+export function queueOptions(view, update, refresh) {
     const mode = picker(
         'Generation order',
         [
@@ -79,7 +138,7 @@ export function queueOptions(view, update) {
     starts.onchange = () => {
         date.hidden = starts.value !== 'custom';
     };
-    const { fields, show } = settings(
+    const form = settings(
         'Queue options',
         async () => {
             const values = { rounds: mode.value === '1', autoRetry: retry.checked };
@@ -102,7 +161,7 @@ export function queueOptions(view, update) {
         },
         'Save options'
     );
-    fields.append(
+    form.fields.append(
         el('b', '', 'Generation order'),
         mode,
         el(
@@ -125,7 +184,8 @@ export function queueOptions(view, update) {
             'Retry a refused or busy connection after 30 seconds, then 2 minutes. Interrupted replies and chat conflicts need review.'
         )
     );
-    show();
+    addTabs(form, !view.offline && view.rounds !== undefined, refresh);
+    form.show();
 }
 
 export function changeSwipes(job, update) {
