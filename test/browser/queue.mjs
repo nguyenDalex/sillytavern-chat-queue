@@ -293,7 +293,8 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.mouse.move(0, 0);
     await tip.waitFor({ state: 'hidden' });
     await capture(reopened.locator('#cq-menu'), 'history');
-    const dismiss = reopened.getByRole('button', { name: 'Dismiss from queue' }).first();
+    const firstRow = reopened.locator('.cq-completed').first();
+    const dismiss = firstRow.getByRole('button', { name: 'Dismiss from queue' });
     const colors = () =>
         dismiss.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
     const idle = await colors();
@@ -305,9 +306,8 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     assert.notEqual(hovered[1], idle[1]);
     await capture(reopened.locator('#cq-menu'), 'dismiss');
     await reopened.mouse.move(0, 0);
-    await reopened.getByRole('button', { name: /Open Piper/ }).focus();
-    await reopened.keyboard.press('Tab');
-    assert.ok(await dismiss.evaluate((el) => el.matches(':focus-visible')));
+    await firstRow.getByRole('button', { name: /^Open / }).press('Tab');
+    await dismiss.and(reopened.locator(':focus-visible')).waitFor();
     assert.deepEqual(await colors(), hovered);
     await reopened.keyboard.press('Escape');
     await reopened.locator('#cq-badge').focus();
@@ -382,6 +382,8 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     assert.equal(await reopened.getByLabel('Recovery window').inputValue(), '1');
     assert.equal(await reopened.getByLabel('History retention').inputValue(), '168');
     await reopened.getByText('History (2)', { exact: true }).waitFor();
+    // SillyTavern renders the new swipe before its debounced chat save reaches disk.
+    await until(() => site.rows(examples[0])[3]?.swipe_id === 1, 'native swipe selection saved');
     const savedChats = examples.map(site.rows);
     async function answerClear(accept) {
         const prompt = reopened.waitForEvent('dialog');
