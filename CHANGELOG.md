@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0 (unreleased)
+
+- Remove message text on save or cancellation. First startup also removes old previews and cancelled drafts. Copy wanted drafts before upgrading.
+- Set a recovery window per account for future failures, interruptions and review items. Choose 1 hour, 24 hours (default), 7 days or until dismissed. Show the deadline and clean up expired items on the server.
+- Add **Clear data** under the queue gear for account history, recovery items and timing samples. Pending work and saved chats stay intact.
+
 ## 1.8.0
 
 - Preview all local installer operations. Type **yes** to apply changes or add `--dry-run` to inspect them without writing files. Unattended invocations without confirmation now cancel.

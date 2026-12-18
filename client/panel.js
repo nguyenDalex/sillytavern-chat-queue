@@ -87,7 +87,7 @@ export function createPanel(handlers) {
     const pause = button('cq-control', 'Pause queue');
     const close = button('cq-icon', 'Close queue', 'xmark');
     const gear = button('cq-icon', 'Queue diagnostics', 'gear');
-    gear.onclick = showDiagnostics;
+    gear.onclick = () => showDiagnostics(handlers.refresh);
     header.append(heading, pause, gear, close);
 
     const { list, render: renderList, cancelDrag, hideTip } = createJobList(panel, handlers);

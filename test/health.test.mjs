@@ -54,10 +54,14 @@ test('diagnostics give specific guidance for incompatible versions, integrity an
     assert.match(hints({ model: 'unavailable' }), /models/);
 });
 
-test('health requires sign-in, reads only the current pause state and handles closed storage', async () => {
+test('health requires sign-in, reads account settings and handles closed storage', async () => {
     let handler;
     const queue = {
         store: {
+            recoveryHours(owner) {
+                assert.equal(owner, 'alice');
+                return 168;
+            },
             isPaused(owner) {
                 assert.equal(owner, 'alice');
                 return true;
@@ -94,6 +98,7 @@ test('health requires sign-in, reads only the current pause state and handles cl
     };
     await handler(req, res);
     assert.equal(res.data.worker, 'paused');
+    assert.equal(res.data.recoveryHours, 168);
     assert.equal(res.data.database, true);
     queue.store.isPaused = () => {
         throw Error('private storage path');

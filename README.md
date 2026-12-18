@@ -16,8 +16,9 @@ Queue messages across character chats, close your browser and come back to saved
 
 **Chat Queue has its own local SQLite database** (`data/_chat-queue/jobs.sqlite` by default). It stores prompts, including chat context, and unsaved replies in plain text so jobs can continue with the browser closed. There is no separate Chat Queue cloud service.
 
-- **After a successful save** — SillyTavern keeps the message, reply and swipes in the original chat. The queue removes the model prompt and generated text from the job. It keeps job details and a preview of up to 120 characters, which can include your entire message.
-- **How long data stays** — History keeps the latest 20 completed and cancelled items per account, with no time limit. Cancelled drafts can contain the full message. **Clear history** removes these entries without deleting chats. Failed, interrupted and review items can retain full text until you resolve or dismiss them. [Storage and cleanup details](docs/usage.md#storage-and-access).
+- **Temporary message storage is the default.** After a successful save, the original SillyTavern chat keeps the message, reply and swipes. The queue discards the model prompt and all message text. Cancelling a draft discards its text immediately. History keeps up to 20 entries per account with details such as chat names, model and timing, without message previews.
+- **Recovery defaults to 24 hours.** In the queue gear, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused.
+- **To clear stored data**, open the queue gear and choose **Clear data**. Confirm to remove your history, unsaved recovery items and timing samples. Saved chats, pending jobs and settings stay intact. [Storage and cleanup details](docs/usage.md#storage-and-access).
 - **At the model** — Your configured model service receives the prompt. If that service forwards requests to a cloud provider, the provider can receive it too. Check your model service’s settings if you need local-only processing.
 
 ## Using the queue
@@ -32,7 +33,7 @@ Queue messages across character chats, close your browser and come back to saved
 
 **History** shows completed and cancelled entries. A blue dot marks an unread reply, already saved in its original chat. Open the chat to clear its dot, or choose **Mark all read** to clear every dot.
 
-**Clear history** removes entries and cancelled drafts. It keeps your chats, saved messages and pending jobs. Hover over or tap **ⓘ** for a reminder.
+**Clear history** removes only History entries. It keeps your chats, saved messages and pending jobs. Hover over or tap **ⓘ** for a reminder.
 
 If a chat changes during generation, check [Needs review](docs/usage.md#recovery) for an unsaved response.
 
@@ -119,6 +120,8 @@ The installer uses Node.js on the host. The running container needs Node.js with
 With the queue running, open a disposable saved character chat, type a short message and press **Enter**. Wait for **Queued** or **Generating** above the composer before closing the tab. Reopen the chat to see your message and the saved response together. For more controls, see the [mobile and keyboard guide](docs/usage.md#keyboard-and-mobile).
 
 ## Update or remove
+
+**Before upgrading to 1.9.0**, copy any cancelled drafts you want to keep. The first startup removes old history previews and cancelled draft text for all accounts. Existing recovery items without a deadline get the default 24-hour window. Rolling back the plugin cannot restore removed text.
 
 Wait for the queue to finish and back up your chats before updating.
 

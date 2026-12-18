@@ -78,6 +78,10 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.getByRole('button', { name: 'Queue diagnostics' }).click();
     await page.getByText('Checks complete.').waitFor();
     await capture(page.locator('.cq-diagnostics'), 'diagnostics');
+    const windowSelect = page.getByLabel('Recovery window');
+    assert.equal(await windowSelect.inputValue(), '24');
+    await windowSelect.selectOption('168');
+    await page.getByText(/Saved. Applies to future/).waitFor();
     await page.getByRole('button', { name: 'Run checks' }).click();
     await page.getByText('Checks complete.').waitFor();
     await page.getByRole('button', { name: 'Copy diagnostics' }).click();
@@ -114,6 +118,9 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await capture(mobile, 'mobile');
     await mobile.getByRole('button', { name: 'Queue diagnostics' }).tap();
     await mobile.getByText('Checks complete.').waitFor();
+    assert.equal(await mobile.getByLabel('Recovery window').inputValue(), '168');
+    await mobile.getByLabel('Recovery window').selectOption('1');
+    await mobile.getByText(/Saved. Applies to future/).waitFor();
     assert.ok(
         await mobile
             .locator('.cq-diagnostics')
@@ -236,6 +243,31 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.getByRole('button', { name: 'Add swipes' }).waitFor();
     await capture(reopened.getByRole('dialog', { name: 'Queue swipes for last reply' }), 'last-reply');
     await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await reopened.locator('#cq-badge').click();
+    await reopened.getByRole('button', { name: 'Queue diagnostics' }).click();
+    const clear = reopened.getByRole('button', { name: 'Clear data' });
+    await clear.waitFor();
+    assert.equal(await reopened.getByLabel('Recovery window').inputValue(), '1');
+    const savedChats = examples.map(site.rows);
+    async function answerClear(accept) {
+        const prompt = reopened.waitForEvent('dialog');
+        const click = clear.click();
+        const dialog = await prompt;
+        const message = dialog.message();
+        if (accept) await dialog.accept();
+        else await dialog.dismiss();
+        await click;
+        assert.match(message, /History entries: 2/);
+        assert.match(message, /Saved chats, pending jobs and settings stay intact/);
+    }
+    await answerClear(false);
+    await reopened.locator('.cq-completed').nth(1).waitFor();
+    await answerClear(true);
+    await reopened.getByText(/Queue data cleared/).waitFor();
+    await reopened.locator('.cq-completed').first().waitFor({ state: 'detached' });
+    assert.deepEqual(examples.map(site.rows), savedChats);
+    await reopened.getByRole('button', { name: 'Close diagnostics' }).click();
+    await reopened.getByRole('button', { name: 'Close queue' }).click();
     await reopened.route('**/api/plugins/chat-queue/*', (route) =>
         route.fulfill({ status: 404, body: 'missing' })
     );

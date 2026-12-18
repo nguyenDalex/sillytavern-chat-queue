@@ -134,6 +134,8 @@ export async function init(router) {
             payload,
         });
     });
+    post('/recovery', (owner, dirs, body) => queue.store.setRecoveryHours(owner, body.hours));
+    post('/clear-data', (owner, dirs, body) => queue.clearData(owner, body.items));
     post('/action', (owner, dirs, body) => queue.action(owner, body.id, body.action, body));
     post('/edit', (owner, dirs, body) => queue.edit(owner, body));
     post('/read', (owner, dirs, body) => queue.markRead(owner, body.ids));

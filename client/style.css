@@ -882,6 +882,26 @@ dialog.cq-diagnostics {
 .cq-diag-actions button:disabled { opacity: .6; }
 .cq-diagnostics .cq-diag-actions button:last-child { background: var(--cq-accent); color: #112e2a; }
 
+.cq-storage {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--cq-border);
+}
+.cq-storage .cq-diag-line strong { font-size: 14px; }
+.cq-storage select {
+    width: auto;
+    max-width: 55%;
+    min-height: 40px;
+    margin: 0;
+    padding: 4px 8px;
+    font-size: 16px;
+}
+.cq-storage > .cq-diag-note { margin: 6px 0 12px; }
+.cq-storage button.cq-control {
+    flex-shrink: 0;
+    min-height: 44px;
+}
+
 dialog.cq-setup {
     width: min(478px, 94vw);
     font-size: 14px;

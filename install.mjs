@@ -144,7 +144,11 @@ function preview(plan, action) {
     console.log(plan.config ? plan.config.description : 'Configuration unchanged.');
     if (!plan.changes.length && !plan.config) return console.log('No changes needed.');
     console.log('Backup location', plan.folder);
-    console.log('Chats and queue data are preserved. Finish pending jobs before proceeding.');
+    console.log('The installer leaves chat and queue files intact. Finish pending jobs before proceeding.');
+    if (!plan.backup && plan.items.some((item) => item.part === 'server' && item.next)) {
+        console.log('Before upgrading, copy any cancelled drafts you need. On startup the plugin removes');
+        console.log('old previews and cancelled draft text for all accounts. Recovery items expire after 24 hours by default.');
+    }
     if (plan.items.some((item) => item.part === 'server' && item.next))
         console.log('Server plugins run with SillyTavern’s file permissions. Only install trusted code.');
 }

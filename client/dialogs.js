@@ -1,5 +1,5 @@
 import { button, el } from './dom.js';
-import { label } from './state.js';
+import { recoveryNotice, label } from './state.js';
 import { request } from './integration.js';
 
 const RENEW_INTERVAL_MS = 25_000;
@@ -78,7 +78,7 @@ export async function review(job) {
     const detail = await request('detail', { id: job.id });
     const dialog = el('dialog', 'cq-review');
     dialog.append(el('strong', '', job.label + ' · ' + label[job.state]));
-    if (job.error) dialog.append(el('p', 'cq-problem', job.error));
+    if (job.error) dialog.append(el('p', 'cq-problem', recoveryNotice(job)));
     const done = button('cq-control', 'Close details', null, 'Close');
     done.onclick = () => dialog.close();
     for (const [name, value] of [

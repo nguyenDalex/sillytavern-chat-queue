@@ -2,8 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './chat.mjs';
 import { SAMPLE_LIMIT } from './estimates.mjs';
 
+const DEFAULT_HOURS = 24;
+const recovery = (job) => ['failed', 'interrupted', 'review'].includes(job.state);
 export const HISTORY_LIMIT = 20;
-export const preview = (message) => message.slice(0, 120);
+export const isHistory = (job) => ['completed', 'cancelled'].includes(job.state);
 
 // Only these fields cross the list API. The model prompt and unsaved answer
 // belong to the full record, which is fetched separately for a single job.
@@ -19,6 +21,7 @@ function summarize(job) {
         'model',
         'state',
         'error',
+        'expiresAt',
         'finish',
         'integrity',
         'savedIntegrity',
@@ -32,9 +35,14 @@ function summarize(job) {
         'elapsedMs',
     ];
     const summary = Object.fromEntries(fields.map((key) => [key, job[key]]));
+    // History doubles as the stored record. Only explicitly listed metadata survives.
+    if (isHistory(job)) {
+        delete summary.error;
+        return summary;
+    }
     return {
         ...summary,
-        preview: preview(job.message),
+        preview: job.message.slice(0, 120),
         hasReply: job.replyCount
             ? job.state === 'review'
             : Boolean(job.reply || (job.state === 'review' && job.alternatives?.length)),
@@ -52,6 +60,7 @@ export class JobStore {
               id TEXT PRIMARY KEY, owner TEXT, position INTEGER, state TEXT, summary TEXT, data TEXT
             );
             CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, paused INTEGER);
+            CREATE TABLE IF NOT EXISTS recovery_settings (owner TEXT PRIMARY KEY, hours INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS timings (
                 owner TEXT, model TEXT, samples TEXT, PRIMARY KEY(owner, model)
             );
@@ -60,6 +69,8 @@ export class JobStore {
         // Position belongs to the scheduler. Updates to the job body must
         // preserve the ordering established by a drag or the arrow buttons.
         this.sql = {
+            hours: db.prepare('SELECT hours FROM recovery_settings WHERE owner=?'),
+            setHours: db.prepare('INSERT OR REPLACE INTO recovery_settings (owner, hours) VALUES (?,?)'),
             timings: db.prepare('SELECT model, samples FROM timings WHERE owner=?'),
             samples: db.prepare('SELECT samples FROM timings WHERE owner=? AND model=?'),
             remember: db.prepare('INSERT OR REPLACE INTO timings (owner, model, samples) VALUES (?,?,?)'),
@@ -91,6 +102,11 @@ export class JobStore {
             read: db.prepare(`
                 UPDATE jobs SET summary=json_remove(summary,'$.unread'), data=json_remove(data,'$.unread')
                 WHERE owner=? AND id=? AND state='completed'`),
+            expire: db.prepare(`
+                DELETE FROM jobs WHERE state IN ('failed','interrupted','review')
+                AND json_extract(summary, '$.expiresAt') <= ?
+            `),
+            clearTimings: db.prepare('DELETE FROM timings WHERE owner=?'),
             dismiss: db.prepare('DELETE FROM jobs WHERE owner=? AND id=?'),
             trim: db.prepare(`
                 DELETE FROM jobs WHERE id IN (
@@ -98,16 +114,52 @@ export class JobStore {
                     ORDER BY json_extract(summary,'$.ended') DESC, rowid DESC LIMIT -1 OFFSET ?
                 )`),
         };
+
+        // Older workers stored previews and cancelled messages in both JSON columns.
+        const legacy = db.prepare(`
+            SELECT data FROM jobs WHERE (state IN ('completed','cancelled')
+                AND (json_type(data, '$.message') IS NOT NULL OR json_type(summary, '$.preview') IS NOT NULL))
+            OR (state IN ('failed','interrupted','review') AND json_type(data, '$.expiresAt') IS NULL)
+        `).all();
+        if (legacy.length) this.transaction(() => {
+            for (const row of legacy) this.record(JSON.parse(row.data));
+        });
+    }
+
+    recoveryHours(owner) {
+        return this.sql.hours.get(owner)?.hours ?? DEFAULT_HOURS;
+    }
+
+    setRecoveryHours(owner, hours) {
+        if (![1, 24, 168, 0].includes(hours)) throw new Problem('Invalid recovery window.', 400);
+        this.sql.setHours.run(owner, hours);
+        return { recoveryHours: hours };
+    }
+
+    expire(now = Date.now()) {
+        this.sql.expire.run(now);
     }
 
     record(job) {
+        // Retries leave recovery. A later failure starts a new window.
+        // Explicit null means manual cleanup. Older jobs have no expiresAt field.
+        let expiresAt;
+        if (recovery(job)) {
+            expiresAt = job.expiresAt;
+            if (expiresAt === undefined) {
+                const hours = this.recoveryHours(job.owner);
+                expiresAt = hours ? Date.now() + hours * 3600000 : null;
+            }
+        }
+        job = { ...job, expiresAt };
+        const summary = summarize(job);
         const { changes } = this.sql.record.run(
             job.id,
             job.owner,
             job.created,
             job.state,
-            JSON.stringify(summarize(job)),
-            JSON.stringify(job)
+            JSON.stringify(summary),
+            JSON.stringify(isHistory(job) ? { ...summary, owner: job.owner } : job)
         );
         if (!changes) throw new Problem('Request ID already used.');
     }
@@ -165,15 +217,26 @@ export class JobStore {
         return this.sql.waiting.all(owner).map((row) => row.id);
     }
 
-    setOrder(owner, ids) {
+    transaction(write) {
         this.db.exec('BEGIN');
         try {
-            ids.forEach((id, position) => this.sql.move.run(position, id, owner));
+            write();
             this.db.exec('COMMIT');
         } catch (error) {
             this.db.exec('ROLLBACK');
             throw error;
         }
+    }
+
+    setOrder(owner, ids) {
+        this.transaction(() => ids.forEach((id, position) => this.sql.move.run(position, id, owner)));
+    }
+
+    clearData(owner, ids) {
+        this.transaction(() => {
+            for (const id of ids) this.dismiss(owner, id);
+            this.sql.clearTimings.run(owner);
+        });
     }
 
     markRead(owner, ids) {

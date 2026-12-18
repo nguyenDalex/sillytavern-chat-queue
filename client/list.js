@@ -3,7 +3,7 @@ import { bindTooltips } from './tooltips.js';
 import { bindReordering } from './drag.js';
 import { context } from './integration.js';
 import { showSetup } from './setup.js';
-import { label, pending, preview, status } from './state.js';
+import { recoveryNotice, label, pending, preview, status } from './state.js';
 
 function createRow(job, waiting, handlers) {
     const item = el('div', 'cq-row cq-' + job.state);
@@ -21,7 +21,8 @@ function createRow(job, waiting, handlers) {
     title.append(el('b', '', job.label));
     if (!saved) title.append(el('span', 'cq-state', state));
     const name = job.chat.startsWith(job.label + ' - ') ? job.chat.slice(job.label.length + 3) : job.chat;
-    body.append(title, el('span', 'cq-chat', name), el('span', 'cq-preview', preview(job)));
+    body.append(title, el('span', 'cq-chat', name));
+    if (preview(job)) body.append(el('span', 'cq-preview', preview(job)));
     open.append(photo, body);
     open.onclick = () => handlers.open(job);
     const controls = el('div', 'cq-controls');
@@ -32,7 +33,11 @@ function createRow(job, waiting, handlers) {
     function control(actionName, tip, glyph, handler) {
         const b = button('cq-icon', tip, glyph);
         b.dataset.key = actionName;
-        b.onclick = handler ?? (() => handlers.action(actionName, job.id));
+        b.onclick = handler ?? (() => {
+            if (actionName === 'cancel' && !job.generated && job.kind !== 'swipe' &&
+                !confirm('Cancel this message? The queued draft will be permanently discarded.')) return;
+            handlers.action(actionName, job.id);
+        });
         controls.append(b);
         return b;
     }
@@ -61,7 +66,7 @@ function createRow(job, waiting, handlers) {
     }
     if (job.state === 'running')
         control('cancel', job.generated ? 'Stop and save finished swipes' : 'Stop generation', 'stop');
-    if (job.error || job.state === 'cancelled')
+    if (job.error || (job.state === 'cancelled' && job.preview))
         control('detail', 'View message and result', 'file-lines', () => handlers.review(job));
     if (job.error) control('retry', job.hasReply ? 'Retry save' : 'Retry generation', 'rotate-right');
     if (!pending(job)) {
@@ -80,7 +85,7 @@ function createRow(job, waiting, handlers) {
         badge.setAttribute('aria-hidden', 'true');
         item.append(badge);
     }
-    if (job.error) item.append(el('div', 'cq-problem', job.error));
+    if (job.error) item.append(el('div', 'cq-problem', recoveryNotice(job)));
     item.append(controls);
     return { item, meta };
 }
@@ -121,7 +126,7 @@ function appendHistoryHeading(fragment, history, handlers) {
     info.removeAttribute('title');
     info.dataset.tip =
         'Completed replies are saved in their original chats. A blue dot means unread. ' +
-        'Clearing history removes only list entries and cancelled drafts. Chats and pending jobs stay intact.';
+        'Clearing history removes only these entries. Chats and pending jobs stay intact.';
     actions.append(clear, info);
     bar.append(actions);
     fragment.append(bar);
@@ -136,6 +141,7 @@ function signature({ offline, live, needs, history }) {
             job.id,
             job.state,
             job.error,
+            job.expiresAt,
             job.finish,
             job.editing,
             job.unread,

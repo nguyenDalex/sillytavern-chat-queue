@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Problem } from './chat.mjs';
 import { editSlot, withMessage } from './model.mjs';
-import { HISTORY_LIMIT, JobStore, preview } from './store.mjs';
+import { HISTORY_LIMIT, JobStore, isHistory } from './store.mjs';
 import { estimateQueue } from './estimates.mjs';
 
 const ACTIVE_LIMIT = 20;
@@ -9,11 +9,11 @@ const UNRESOLVED_LIMIT = 40;
 const EDIT_LEASE_MS = 90_000;
 const GENERATION_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 const isActive = (job) => ['waiting', 'running', 'saving'].includes(job.state);
-const isHistory = (job) => ['completed', 'cancelled'].includes(job.state);
 
 export class Queue {
     constructor(file, services) {
         this.store = new JobStore(file);
+        this.store.expire();
         this.services = services;
         this.sessions = new Map();
         this.editors = new Map();
@@ -27,6 +27,15 @@ export class Queue {
                 error: 'Server restarted during generation. Retry when ready.',
             });
         }
+        // Cleanup must also run with every browser closed.
+        this.cleanup = setInterval(() => {
+            try {
+                this.store.expire();
+            } catch (error) {
+                console.error('[chat-queue] Recovery cleanup failed', error.code ?? error.name);
+            }
+        }, 60_000);
+        this.cleanup.unref();
         this.kick();
     }
 
@@ -138,6 +147,21 @@ export class Queue {
         ids.splice(from, 1);
         ids.splice(to, 0, id);
         this.store.setOrder(owner, ids);
+    }
+
+    clearData(owner, confirmed) {
+        const inactive = this.store.list(owner).jobs.filter((job) => !isActive(job));
+        // A job may finish, fail or be retried on another device during confirmation.
+        if (
+            !Array.isArray(confirmed) ||
+            confirmed.length !== inactive.length ||
+            inactive.some(({ id, state, expiresAt }, i) =>
+                confirmed[i]?.id !== id || confirmed[i]?.state !== state || confirmed[i]?.expiresAt !== expiresAt
+            )
+        ) {
+            throw new Problem('The queue changed. Check the items and confirm again.');
+        }
+        this.store.clearData(owner, inactive.map((job) => job.id));
     }
 
     action(owner, id, action, { order, target } = {}) {
@@ -301,16 +325,13 @@ export class Queue {
             savedIntegrity,
             state: 'completed',
             unread: true,
-            message: preview(job.message),
-            reply: null,
-            reasoning: null,
-            alternatives: undefined,
         });
         this.store.trimHistory(job.owner);
     }
 
     async close() {
         this.closed = true;
+        clearInterval(this.cleanup);
         for (const id of this.editors.keys()) this.release(id);
         this.current?.controller.abort();
         await this.work;

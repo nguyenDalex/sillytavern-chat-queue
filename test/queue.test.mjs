@@ -108,7 +108,7 @@ test('editor holds its place, edits only the selected user turn and rejects othe
         prompts[0].messages.map((m) => m.content),
         ['hello', 'hello', 'Name: edited $& 🌊', 'hello']
     );
-    assert.equal(q.get('alice', 'a').message, save.message);
+    assert.equal(q.get('alice', 'a').message, undefined);
     assert.throws(() => q.edit('alice', start), /waiting/);
 });
 
@@ -340,7 +340,7 @@ test('a durable pending save finishes on restart without a session or another mo
     await next.work;
     const saved = next.get('alice', 'persisted');
     assert.equal(saved.state, 'completed');
-    assert.equal(saved.reply, null);
+    assert.equal(saved.reply, undefined);
     assert.equal(saves, 1);
     await next.close();
 });
@@ -602,4 +602,108 @@ test('a new message batch uses one prompt, checkpoints choices and keeps the fir
     );
     assert.equal(saved.reply, 'Choice 1');
     assert.equal(q.get('alice', 'batch').state, 'completed');
+});
+
+test('completion and cancellation remove private text from both SQLite columns, including on upgrade', async (t) => {
+    const { q, open } = fixture(t, {
+        generate: () => ({ reply: 'private answer', reasoning: 'private reasoning', finish: 'stop' }),
+    });
+    const data = { message: 'private draft', payload: { prompt: 'private context' }, persona: 'private persona' };
+    q.add({ ...job('saved'), ...data, replyCount: 2, generated: 0, alternatives: [] });
+    q.add({ ...job('cancel'), ...data });
+    q.action('alice', 'cancel', 'cancel');
+    await q.work;
+    const records = (queue) => queue.store.db.prepare('SELECT data, summary FROM jobs').all();
+    assert.doesNotMatch(JSON.stringify(records(q)), /private|preview/);
+    assert.equal(q.get('alice', 'saved').generated, 2);
+    assert.equal(q.get('alice', 'saved').unread, true);
+    q.store.db.exec(`UPDATE jobs SET summary=json_set(summary,'$.preview','private preview'),
+        data=json_set(data,'$.message','private legacy')`);
+    await q.close();
+    const next = open();
+    t.after(() => next.close());
+    assert.doesNotMatch(JSON.stringify(records(next)), /private|preview/);
+    assert.equal(next.get('alice', 'saved').unread, true);
+    assert.equal(next.get('alice', 'cancel').state, 'cancelled');
+});
+
+test('clear data rejects stale confirmation and isolates pending jobs, preferences and other accounts', async (t) => {
+    const { q } = fixture(t);
+    q.action('alice', null, 'pause');
+    q.add(job('waiting'));
+    q.add(job('cancel'));
+    q.action('alice', 'cancel', 'cancel');
+    q.store.observe('alice', 'local', 100);
+    q.store.observe('bob', 'local', 200);
+    q.store.record({ ...job('other'), owner: 'bob', created: 1, state: 'review', reply: 'untouched' });
+    const old = [{ id: 'cancel', state: 'cancelled' }];
+    q.store.record({ ...job('review'), created: 1, state: 'review', reply: 'unsaved', error: 'conflict' });
+    assert.throws(() => q.clearData('alice', old), /changed/);
+    assert.throws(() => q.clearData('alice', undefined), /changed/);
+    assert.equal(q.get('alice', 'review').reply, 'unsaved');
+    assert.equal(q.store.timings('alice').size, 1);
+    const { expiresAt } = q.get('alice', 'review');
+    const confirmed = { id: 'review', state: 'review', expiresAt };
+    assert.throws(() => q.clearData('alice', [{ ...confirmed, expiresAt: expiresAt - 1 }, ...old]), /changed/);
+    q.clearData('alice', [confirmed, ...old]);
+    assert.deepEqual(q.list('alice').jobs.map((job) => job.id), ['waiting']);
+    assert.equal(q.list('alice').paused, true);
+    assert.equal(q.get('alice', 'waiting').message, 'hello');
+    assert.equal(q.store.timings('alice').size, 0);
+    assert.equal(q.get('bob', 'other').reply, 'untouched');
+    assert.deepEqual(q.store.timings('bob').get('local'), [200]);
+});
+
+test('recovery expires after 24 hours across restarts without touching paused jobs or retries', async (t) => {
+    const { q, open } = fixture(t);
+    q.action('alice', null, 'pause');
+    q.add(job('waiting'));
+    const start = Date.now();
+    for (const state of ['failed', 'interrupted', 'review']) {
+        q.store.record({ ...job(state), state, created: start, error: 'recover' });
+    }
+    const deadline = q.get('alice', 'failed').expiresAt;
+    assert.ok(deadline >= start + 86400000 && deadline <= Date.now() + 86400000);
+    q.store.expire(deadline - 1);
+    assert.equal(q.list('alice').jobs.length, 4);
+    q.action('alice', 'interrupted', 'retry');
+    assert.equal(q.get('alice', 'interrupted').expiresAt, undefined);
+    q.store.record({ ...job('expired'), state: 'review', created: start, expiresAt: start });
+    await q.close();
+    const next = open();
+    t.after(() => next.close());
+    assert.throws(() => next.get('alice', 'expired'), /unavailable/);
+    assert.equal(next.get('alice', 'failed').expiresAt, deadline);
+    next.store.expire(Date.now() + 86400000);
+    assert.deepEqual(next.list('alice').jobs.map((j) => j.id), ['waiting', 'interrupted']);
+});
+
+test('recovery preference is per account, survives cleanup and changes only future deadlines', async (t) => {
+    const { q, open } = fixture(t);
+    const store = q.store;
+    for (const hours of [false, '24', 2, -1, null, 999999]) {
+        assert.throws(() => store.setRecoveryHours('alice', hours), /Invalid recovery/);
+    }
+    const start = Date.now();
+    const fail = (id) => store.record({ ...job(id), created: start, state: 'failed', error: 'recover' });
+    store.setRecoveryHours('alice', 1);
+    fail('short');
+    const short = q.get('alice', 'short').expiresAt;
+    assert.ok(short >= start + 3600000 && short <= Date.now() + 3600000);
+    store.setRecoveryHours('alice', 0);
+    fail('manual');
+    store.setRecoveryHours('alice', 168);
+    fail('week');
+    assert.ok(q.get('alice', 'week').expiresAt >= start + 168 * 3600000);
+    assert.equal(store.recoveryHours('bob'), 24);
+    await q.close();
+    const next = open();
+    t.after(() => next.close());
+    assert.equal(next.get('alice', 'short').expiresAt, short);
+    next.store.expire(start + 365 * 86400000);
+    const { jobs } = next.list('alice');
+    assert.deepEqual(jobs.map((j) => [j.id, j.expiresAt]), [['manual', null]]);
+    next.clearData('alice', jobs);
+    assert.equal(next.list('alice').jobs.length, 0);
+    assert.equal(next.store.recoveryHours('alice'), 168);
 });

@@ -46,15 +46,23 @@ export function etaText({ etaMs, etaState }) {
     return '~' + Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm left';
 }
 
+export function recoveryNotice(job) {
+    if (job.expiresAt === null) return job.error + ' No automatic expiry. Retry, dismiss or clear data.';
+    if (!job.expiresAt) return job.error;
+    return job.error + ' Unsaved queue data expires ' + new Date(job.expiresAt).toLocaleString() + '.';
+}
+
 export function preview(job) {
+    if (job.state === 'cancelled') return '';
     if (job.replyCount) {
         const count = job.state === 'completed' ? job.generated : job.replyCount;
         const extra = count - 1;
         const summary = extra ? extra + ' extra swipe' + (extra === 1 ? '' : 's') : 'First response only';
+        if (job.state === 'completed') return summary;
         const progress = job.generated ? 'Swipe ' + job.generated + ' of ' + extra : 'First response';
         return (job.state === 'running' ? progress : summary) + ' · ' + job.preview;
     }
-    if (job.kind !== 'swipe') return job.preview;
+    if (job.kind !== 'swipe') return job.state === 'completed' ? '' : job.preview;
     const count = job.state === 'completed' ? job.generated : job.swipeCount;
     const noun = count === 1 ? ' swipe' : ' swipes';
     if (job.state === 'completed') return count + noun + ' added';
