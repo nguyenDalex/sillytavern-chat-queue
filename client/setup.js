@@ -51,7 +51,13 @@ function manualSteps(source, scope) {
         el(
             'div',
             '',
-            'Review all plugins. Set enableServerPlugins and backups.chat.checkIntegrity to true in the active config.yaml. Restart SillyTavern from your server or hosting panel.'
+            'Review every plugin in plugins/ first. This setting enables all of them. Back up and edit config.yaml (usually config/config.yaml on Docker). Change the existing line and save.'
+        ),
+        el('code', 'cq-command', 'enableServerPlugins: true'),
+        el(
+            'div',
+            '',
+            'Keep backups.chat.checkIntegrity enabled. Restart SillyTavern from your server or hosting panel.'
         )
     );
     return steps;
@@ -147,22 +153,20 @@ function instructions() {
             return;
         }
         code.textContent = command ?? 'node install.mjs "/path/to/SillyTavern" server';
+        let note;
         if (docker) {
+            note = 'Mount /home/node/app/plugins to keep the plugin across container replacements.';
             directions.textContent =
                 'Run from the Compose folder. This uses Node.js inside the container. Check the service name with docker compose ps --services and replace sillytavern in both commands if needed.';
         } else {
+            note = command
+                ? 'If needed, --configure backs up config.yaml and sets enableServerPlugins: true. If other plugins would be enabled, setup stops for your review.'
+                : 'The installer leaves configuration unchanged. Plugins have SillyTavern’s file access.';
             directions.textContent = command
                 ? 'Run this as the server owner in the SillyTavern folder containing server.js.'
                 : 'Review all plugins. Set enableServerPlugins and backups.chat.checkIntegrity to true in config.yaml. From the trusted extracted ZIP, replace the example path with your SillyTavern folder. Install the server component only.';
         }
-        review.textContent =
-            'Review the preview and type yes to approve or press Enter to cancel. ' +
-            (docker
-                ? 'Mount /home/node/app/plugins to keep the plugin across container replacements.'
-                : (command
-                      ? 'Setup backs up config.yaml before enabling plugins.'
-                      : 'The installer leaves configuration unchanged.') +
-                  ' Plugins have SillyTavern’s file access.');
+        review.textContent = 'Review the preview and type yes to approve or press Enter to cancel. ' + note;
         restart.textContent = docker
             ? 'Run from the same Compose folder after installation.'
             : 'Restart SillyTavern as usual.';

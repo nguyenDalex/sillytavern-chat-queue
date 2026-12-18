@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.10.2
 
+- Clarify when Standard setup can enable server plugins automatically and show the exact setting for manual installations.
 - Make enabling server plugins the first Docker Compose setup step. Show the configuration file and exact setting in the guide, installer preview and troubleshooting instructions.
 
 ## 1.10.1

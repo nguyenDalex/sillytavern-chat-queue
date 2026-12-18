@@ -539,6 +539,7 @@ test(
         const layout = dialog.getByLabel('Installation type');
         await page.setViewportSize({ width: 1200, height: 1100 });
         await dialog.getByText('Waiting for the server plugin…').waitFor();
+        await dialog.getByText(/--configure backs up config.yaml and sets enableServerPlugins: true/).waitFor();
         await capture(dialog, 'setup');
         await layout.selectOption('docker');
         const dockerCommand =
@@ -569,6 +570,7 @@ test(
             .getByText('data/default-user/extensions/sillytavern-chat-queue/server/', { exact: true })
             .waitFor();
         await dialog.getByText('plugins/ChatQueue/index.mjs', { exact: true }).waitFor();
+        await dialog.getByText('enableServerPlugins: true', { exact: true }).waitFor();
         assert.equal(await dialog.getByRole('button', { name: 'Copy command' }).count(), 0);
         assert.equal(
             await dialog.getByRole('link', { name: /GitHub source ZIP/ }).getAttribute('href'),
