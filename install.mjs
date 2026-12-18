@@ -79,12 +79,47 @@ function readBackup(folder, component) {
     return { file, record };
 }
 
+// Only inspect standard install locations. Separate local profiles may each
+// have a copy, but a global extension is visible to every profile.
+function checkBrowserCopies(site, native, installingClient) {
+    const global = path.join(site, native ? 'public/scripts/extensions/third-party' : 'extensions');
+    function count(folder) {
+        if (!stat(folder)?.isDirectory()) return 0;
+        return fs
+            .readdirSync(folder, { withFileTypes: true })
+            .filter(
+                (entry) =>
+                    entry.isDirectory() &&
+                    /^(ChatQueue|sillytavern-chat-queue)$/i.test(entry.name) &&
+                    stat(path.join(folder, entry.name, 'manifest.json'))?.isFile()
+            ).length;
+    }
+    const installed = stat(path.join(global, 'ChatQueue', 'manifest.json'))?.isFile();
+    const shared = count(global) + Number(installingClient && !installed);
+    const data = path.join(site, 'data');
+    const profiles = stat(data)?.isDirectory() ? fs.readdirSync(data, { withFileTypes: true }) : [];
+    if (
+        shared > 1 ||
+        profiles.some(
+            (profile) => profile.isDirectory() && shared + count(path.join(data, profile.name, 'extensions')) > 1
+        )
+    ) {
+        throw Error(
+            'Duplicate Chat Queue browser installations. Keep one copy per account. ' +
+                'If Extension Manager installed the browser files, move the old ZIP client outside extensions and run the server install only.'
+        );
+    }
+}
+
 function plan(site, component, action) {
     const native = fs.existsSync(path.join(site, 'server.js'));
     if (action === '--configure' && !native)
         throw Error('Run setup in the SillyTavern folder containing server.js. Use manual setup for Docker.');
     const parts = component === 'both' ? ['server', 'client'] : [component];
     const items = parts.map((part) => inspect(site, native, part));
+    if (action !== '--uninstall' && action !== '--rollback')
+        checkBrowserCopies(site, native, parts.includes('client'));
+    const background = stat(path.join(site, 'plugins', 'SillyTavern-BackgroundGen-Server'))?.isDirectory();
     const parent = path.join(site, 'backups');
     directory(parent);
     const folder = path.join(parent, 'chat-queue');
@@ -117,7 +152,7 @@ function plan(site, component, action) {
     if (restore && (!native || component !== 'server')) throw Error('Unexpected configuration rollback.');
     const config = action === '--configure' || restore ? planConfiguration(site, restore) : null;
     const changes = items.filter((item) => fingerprint(item.current) !== fingerprint(item.next));
-    return { items, changes, folder, backup, config };
+    return { items, changes, folder, backup, config, background };
 }
 
 function preview(plan, action) {
@@ -128,6 +163,10 @@ function preview(plan, action) {
             (action === '--rollback' ? 'Rollback' : action === '--uninstall' ? 'Uninstall' : 'Install') +
             ' preview'
     );
+    if (plan.background)
+        console.log(
+            'Warning: BackgroundGen server folder detected. Check for competing generation plugins before starting Chat Queue.'
+        );
     if (plan.backup) console.log('Restore from', plan.backup.file);
     for (const { target, current, next } of plan.items) {
         console.log(target);
@@ -147,7 +186,9 @@ function preview(plan, action) {
     console.log('The installer leaves chat and queue files intact. Finish pending jobs before proceeding.');
     if (!plan.backup && plan.items.some((item) => item.part === 'server' && item.next)) {
         console.log('Before upgrading, copy any cancelled drafts you need. On startup the plugin removes');
-        console.log('old previews and cancelled draft text for all accounts. Recovery items expire after 24 hours by default.');
+        console.log(
+            'old previews and cancelled draft text for all accounts. Recovery items expire after 24 hours by default.'
+        );
     }
     if (plan.items.some((item) => item.part === 'server' && item.next))
         console.log('Server plugins run with SillyTavern’s file permissions. Only install trusted code.');

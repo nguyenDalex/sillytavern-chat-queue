@@ -2,6 +2,8 @@
 
 ## 1.9.0 (unreleased)
 
+- Choose Standard or Docker Compose in the setup guide. Reopen the guide from the queue gear.
+- Warn about BackgroundGen browser and server components independently. Detect duplicate ZIP and manager installs before copying files.
 - Remove message text on save or cancellation. First startup also removes old previews and cancelled drafts. Copy wanted drafts before upgrading.
 - Set a recovery window per account for future failures, interruptions and review items. Choose 1 hour, 24 hours (default), 7 days or until dismissed. Show the deadline and clean up expired items on the server.
 - Add optional per-account **History cleanup** for completed and cancelled entries. Keep the 20-entry limit with no age limit by default.

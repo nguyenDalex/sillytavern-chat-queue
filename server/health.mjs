@@ -35,6 +35,21 @@ export async function modelStatus(req) {
     }
 }
 
+// SillyTavern hides a global copy when a profile has a folder with the same name.
+export function duplicateClient(
+    local,
+    shared = path.resolve(import.meta.dirname, '../../public/scripts/extensions/third-party')
+) {
+    let count = 0;
+    for (const folder of [local, shared]) {
+        if (!folder) continue;
+        for (const name of ['ChatQueue', 'sillytavern-chat-queue']) {
+            if (fs.existsSync(path.join(folder, name, 'manifest.json'))) count++;
+        }
+    }
+    return count > 1;
+}
+
 export function registerHealth(router, startup, getQueue) {
     router.post('/health', async (req, res) => {
         res.set('Cache-Control', 'no-store');
@@ -46,6 +61,7 @@ export function registerHealth(router, startup, getQueue) {
             pluginVersion,
             node: process.versions.node,
             http: !req.socket.encrypted,
+            duplicateClient: duplicateClient(req.user.directories.extensions),
         };
         if (queue && !queue.closed) {
             try {

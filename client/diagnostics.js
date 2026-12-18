@@ -1,3 +1,4 @@
+import { conflictWarnings } from './conflicts.js';
 import { button, el, icon } from './dom.js';
 import { context, request, supportsQueue } from './integration.js';
 import { checks, clientVersion, reportText } from './report.js';
@@ -9,16 +10,18 @@ async function inspect() {
     const { custom_url, custom_model } = c.chatCompletionSettings;
     const body = supportsQueue(c) ? { custom: true, url: custom_url, model: custom_model } : {};
     const health = await request('health', body).catch(() => null);
+    const warnings = await conflictWarnings(health);
     if (health)
         return {
             rows: checks(health),
+            warnings,
             matches: health.pluginVersion === clientVersion,
             available: health.database,
         };
     const info = await fetch('/version', { signal: AbortSignal.timeout(4000) })
         .then((r) => r.json())
         .catch(() => null);
-    return { rows: checks(null, info?.pkgVersion), matches: false };
+    return { rows: checks(null, info?.pkgVersion), matches: false, warnings };
 }
 
 export function showDiagnostics(onChange) {
@@ -34,12 +37,12 @@ export function showDiagnostics(onChange) {
     const setup = button('cq-control', 'Set up server plugin', null, 'Set up server plugin');
     setup.onclick = () => {
         dialog.close();
-        showSetup();
+        showSetup(true);
     };
     const actions = el('div', 'cq-diag-actions');
     const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
     const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
-    actions.append(run, copy);
+    actions.append(setup, run, copy);
     const storage = createStorage(dialog, run, onChange);
     const manual = el('pre', '');
     manual.hidden = true;
@@ -59,10 +62,14 @@ export function showDiagnostics(onChange) {
         run.disabled = copy.disabled = storage.section.hidden = manual.hidden = setup.hidden = true;
         status.textContent = 'Checking installation and model list…';
         list.replaceChildren();
-        const { rows, matches, available } = await inspect();
+        const { rows, matches, available, warnings } = await inspect();
         if (!dialog.open) return;
         report = reportText(rows);
-        setup.hidden = matches;
+        setup.hidden = false;
+        const title = matches ? 'Setup guide' : 'Set up server plugin';
+        setup.textContent = setup.title = title;
+        setup.setAttribute('aria-label', title);
+        for (const warning of warnings) list.append(el('div', 'cq-conflict', warning));
         const issue = await storage.load(matches && available);
         if (!dialog.open) return;
         for (const { label, value, hint } of rows) {
@@ -77,7 +84,10 @@ export function showDiagnostics(onChange) {
             }
         }
         status.textContent =
-            issue ?? (rows.some((row) => row.hint) ? 'Review the highlighted checks.' : 'Checks complete.');
+            issue ??
+            (warnings.length || rows.some((row) => row.hint)
+                ? 'Review the highlighted checks.'
+                : 'Checks complete.');
         run.disabled = copy.disabled = false;
     }
     run.onclick = refresh;
@@ -85,7 +95,6 @@ export function showDiagnostics(onChange) {
         header,
         status,
         list,
-        setup,
         el('div', 'cq-diag-note', 'Copies only versions and check results. No chats, names, addresses or keys.'),
         actions,
         manual,

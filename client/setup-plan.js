@@ -4,14 +4,15 @@ export const repository = 'sillytavern-chat-queue';
 
 // Only construct commands for a known checkout in a standard location.
 // Never paste a server-supplied path, untrusted handle or URL into a shell.
-export function installCommand(scope, handle, admin) {
-    if (!admin) return null;
+export function installCommand(scope, handle, admin, layout = 'native') {
+    if (!admin || !['native', 'docker'].includes(layout)) return null;
+    const docker = layout === 'docker';
     let prefix;
-    if (scope === 'global') prefix = 'public/scripts/extensions/third-party';
+    if (scope === 'global') prefix = docker ? 'extensions' : 'public/scripts/extensions/third-party';
     else if (scope === 'local' && typeof handle === 'string' && /^[a-zA-Z0-9_-]+$/.test(handle)) {
         prefix = 'data/' + handle + '/extensions';
     } else return null;
-    return 'node ./' + prefix + '/' + repository + '/install.mjs . server --configure';
+    return 'node ./' + prefix + '/' + repository + '/install.mjs . server' + (docker ? '' : ' --configure');
 }
 
 export function setupResult(health) {

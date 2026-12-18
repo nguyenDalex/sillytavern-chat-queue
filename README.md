@@ -59,6 +59,8 @@ https://github.com/nguyenDalex/sillytavern-chat-queue
 
 Choose **Install just for me** or **Install for all users**. The manager installs the browser controls and opens **Set up Chat Queue**. If the guide closes, open the **!** circle and choose **Set up server plugin**. You can keep using normal Send and Enter until the queue first connects.
 
+Choose **Standard** for a native installation or **Docker Compose** for a [mounted host installation](#docker-compose). Reopen the instructions any time from the queue gear under **Setup guide**. The guide warns about BackgroundGen and multiple Chat Queue browser copies. [Resolve installation conflicts](docs/usage.md#installation-conflicts).
+
 **Already using the ZIP?** Follow [Update or remove](#update-or-remove) to avoid loading the browser extension twice. The older 1.6.3 beta ZIP uses [manual setup](#manual-setup).
 
 ### Linux and other standard installations
@@ -84,6 +86,21 @@ Choose **Install just for me** or **Install for all users**. The manager install
 The command installs only `plugins/ChatQueue`. If server plugins are off, it saves the original configuration under `backups/config-before-chat-queue-*.yaml` and changes only `enableServerPlugins`. It leaves your chats alone. Running it again previews any updates. An identical install makes no changes. The browser cannot run this command or restart the server.
 
 **If setup stops**, read the terminal message. Keep `backups.chat.checkIntegrity` enabled. When other plugins are present and currently disabled, review everything in `plugins/` before enabling server plugins yourself. The setting affects **all** plugins. If you share a server, the owner should install from their own trusted copy. Never run an installer from someone else's profile.
+
+### Docker Compose
+
+Choose **Docker Compose** in the guide. Review your plugins and confirm the [host mounts](#manual-setup) match. In the host’s `config/config.yaml`, check that `enableServerPlugins` and `backups.chat.checkIntegrity` are both true. Enabling plugins affects every server plugin. Back up the file before changing it.
+
+From the Compose folder, run the guide’s command using Node.js on the host. For a manager installation, choose **one** command that matches your scope.
+
+| Installation | Host command |
+| --- | --- |
+| Just for me, default profile | `node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server` |
+| For all users | `node ./extensions/sillytavern-chat-queue/install.mjs . server` |
+
+Review the preview, type **yes** to apply, then run `docker compose restart sillytavern` with your actual service name. The guide checks the worker after restart. These commands leave configuration unchanged. For a ZIP, custom mounts or a different directory layout, use [manual setup](#manual-setup).
+
+[View the Docker setup guide](docs/docker-setup.png)
 
 ### Manual setup
 
@@ -126,9 +143,9 @@ With the queue running, open a disposable saved character chat, type a short mes
 
 Wait for the queue to finish and back up your chats before updating.
 
-- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command from [Install](#install) for your profile or scope, restart and refresh. The gear shows both versions.
+- **Manager install** — Use **Manage extensions** to update the browser files. Rerun the server command for your installation type and scope, restart and refresh. For Docker, use the [host commands](#docker-compose). The gear shows both versions.
 - **ZIP install** — Repeat [manual setup](#manual-setup) with the new source. The installer recognizes previous installations by a marker file. It stops at an unrecognized directory.
-- **Switching from ZIP to the manager** — Move the old browser folder `public/scripts/extensions/third-party/ChatQueue` outside the extensions directory, refresh and use the Git URL above. Keep the installed server folder and queue database. The server command updates the existing installer-managed plugin.
+- **Switching from ZIP to the manager** — Move the old browser folder `public/scripts/extensions/third-party/ChatQueue` (Compose host `extensions/ChatQueue`) outside the extensions directory, refresh and use the Git URL above. Keep the installed server folder and queue database. The server command updates the existing installer-managed plugin.
 
 ### Uninstall or roll back
 

@@ -83,6 +83,23 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
         await capture(page.locator('.cq-diagnostics'), 'diagnostics');
         await page.setViewportSize(viewport);
     }
+    await page.route('**/api/plugins/bg-gen/health', (route) =>
+        route.fulfill({ json: { ok: true, user: 'private-profile' } })
+    );
+    await page.getByRole('button', { name: 'Run checks' }).click();
+    await page.getByText(/BackgroundGen server plugin is running/).waitFor();
+    await page.getByRole('button', { name: 'Copy diagnostics' }).click();
+    await page.getByText('Diagnostics copied.').waitFor();
+    assert.doesNotMatch(await page.evaluate(() => window.copied), /private-profile|BackgroundGen/);
+    await page.unroute('**/api/plugins/bg-gen/health');
+    const duplicate = path.join(site.root, 'data/default-user/extensions/sillytavern-chat-queue');
+    fs.mkdirSync(duplicate, { recursive: true });
+    fs.writeFileSync(path.join(duplicate, 'manifest.json'), '{}');
+    await page.getByRole('button', { name: 'Run checks' }).click();
+    await page.getByText(/Multiple Chat Queue browser copies/).waitFor();
+    fs.renameSync(duplicate, path.join(site.root, 'retired-client'));
+    await page.getByRole('button', { name: 'Run checks' }).click();
+    await page.getByText('Checks complete.').waitFor();
     const historySelect = page.getByLabel('History cleanup');
     assert.equal(await historySelect.inputValue(), '0');
     page.once('dialog', (dialog) => dialog.dismiss());
@@ -406,7 +423,18 @@ test(
         const command =
             'node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --configure';
         assert.equal(await dialog.locator('code').textContent(), command);
+        const layout = dialog.getByLabel('Installation type');
+        await page.setViewportSize({ width: 1200, height: 1100 });
+        await dialog.getByText('Waiting for the server plugin…').waitFor();
         await capture(dialog, 'setup');
+        await layout.selectOption('docker');
+        assert.equal(await dialog.locator('code').first().textContent(), command.replace(' --configure', ''));
+        await dialog.getByText('docker compose restart sillytavern').waitFor();
+        await capture(dialog, 'docker-setup');
+        await page.setViewportSize({ width: 320, height: 650 });
+        assert.ok(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth));
+        await layout.selectOption('native');
+        await page.setViewportSize({ width: 1200, height: 800 });
         await page.evaluate(() =>
             Object.defineProperty(navigator, 'clipboard', {
                 value: { writeText: async (v) => (window.copied = v) },
@@ -530,6 +558,11 @@ test(
         const command =
             'node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure';
         assert.equal(await dialog.locator('code').textContent(), command);
+        await dialog.getByLabel('Installation type').selectOption('docker');
+        assert.equal(
+            await dialog.locator('code').first().textContent(),
+            'node ./extensions/sillytavern-chat-queue/install.mjs . server'
+        );
         await site.stop();
         const file = path.join(site.root, 'config.yaml');
         const original = fs.readFileSync(file, 'utf8');

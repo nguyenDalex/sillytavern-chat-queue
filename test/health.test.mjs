@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { checks, clientVersion, reportText } from '../client/report.js';
-import { modelStatus, pluginVersion, registerHealth } from '../server/health.mjs';
+import { duplicateClient, modelStatus, pluginVersion, registerHealth } from '../server/health.mjs';
 import { jobDetail } from '../server/index.mjs';
 
 test('recovery distinguishes the first response from extra swipes even with duplicate text', () => {
@@ -134,4 +134,18 @@ test('model check uses only saved local endpoints and never generates or echoes 
     assert.equal(await modelStatus(req), 'available');
     req.body.model = 'other';
     assert.equal(await modelStatus(req), 'unlisted');
+});
+
+test('health detects a shadowed global copy for this profile only', (t) => {
+    const root = fs.mkdtempSync(path.join(tmpdir(), 'cq-shadow-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const shared = path.join(root, 'shared');
+    const local = path.join(root, 'local');
+    for (const folder of [shared, local]) {
+        const dir = path.join(folder, 'sillytavern-chat-queue');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'manifest.json'), '{}');
+    }
+    assert.equal(duplicateClient(local, shared), true);
+    assert.equal(duplicateClient(path.join(root, 'other'), shared), false);
 });

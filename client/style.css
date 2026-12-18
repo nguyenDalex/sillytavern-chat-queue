@@ -971,3 +971,22 @@ dialog.cq-setup {
         align-items: center;
     }
 }
+
+.cq-conflict {
+    margin: 8px 0;
+    padding: 8px 10px;
+    border-left: 2px solid var(--cq-warn);
+    color: var(--cq-warn);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+.cq-setup-steps label { flex-wrap: wrap; }
+.cq-setup-steps select {
+    width: 180px;
+    max-width: 100%;
+    min-height: 44px;
+    margin: 0;
+    font-size: 16px;
+}
+.cq-setup-steps > * { min-width: 0; overflow-wrap: anywhere; }
