@@ -77,7 +77,20 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.locator('#cq-badge').click();
     await page.getByRole('button', { name: 'Queue diagnostics' }).click();
     await page.getByText('Checks complete.').waitFor();
-    await capture(page.locator('.cq-diagnostics'), 'diagnostics');
+    if (process.env.CAPTURE_DIR) {
+        const viewport = page.viewportSize();
+        await page.setViewportSize({ ...viewport, height: 960 });
+        await capture(page.locator('.cq-diagnostics'), 'diagnostics');
+        await page.setViewportSize(viewport);
+    }
+    const historySelect = page.getByLabel('History cleanup');
+    assert.equal(await historySelect.inputValue(), '0');
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await historySelect.selectOption('24');
+    assert.equal(await historySelect.inputValue(), '0');
+    page.once('dialog', (dialog) => dialog.accept());
+    await historySelect.selectOption('168');
+    await page.getByText('History cleanup saved.').waitFor();
     const windowSelect = page.getByLabel('Recovery window');
     assert.equal(await windowSelect.inputValue(), '24');
     await windowSelect.selectOption('168');
@@ -88,7 +101,10 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await page.getByText('Diagnostics copied.').waitFor();
     const report = await page.evaluate(() => window.copied);
     assert.match(report, /Selected model: Listed/);
-    assert.doesNotMatch(report, /Mira|Local demo|127\.0\.0\.1|Moonrise/);
+    assert.doesNotMatch(
+        report,
+        /History cleanup|Estimated queue|Recovery window|KiB|Mira|Local demo|127\.0\.0\.1|Moonrise/
+    );
     await page.getByRole('button', { name: 'Close diagnostics' }).click();
     await page.getByRole('button', { name: 'Close queue' }).click();
     await choose(page, examples[0], 3);
@@ -118,6 +134,14 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await capture(mobile, 'mobile');
     await mobile.getByRole('button', { name: 'Queue diagnostics' }).tap();
     await mobile.getByText('Checks complete.').waitFor();
+    assert.equal(await mobile.getByLabel('History cleanup').inputValue(), '168');
+    await mobile.getByText('Pending (3)', { exact: true }).waitFor();
+    await mobile.setViewportSize({ width: 320, height: 700 });
+    await mobile.getByLabel('History cleanup').selectOption('0');
+    await mobile.getByText('History cleanup saved.').waitFor();
+    mobile.once('dialog', (dialog) => dialog.accept());
+    await mobile.getByLabel('History cleanup').selectOption('168');
+    await mobile.getByText('History cleanup saved.').waitFor();
     assert.equal(await mobile.getByLabel('Recovery window').inputValue(), '168');
     await mobile.getByLabel('Recovery window').selectOption('1');
     await mobile.getByText(/Saved. Applies to future/).waitFor();
@@ -248,6 +272,8 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     const clear = reopened.getByRole('button', { name: 'Clear data' });
     await clear.waitFor();
     assert.equal(await reopened.getByLabel('Recovery window').inputValue(), '1');
+    assert.equal(await reopened.getByLabel('History cleanup').inputValue(), '168');
+    await reopened.getByText('History (2)', { exact: true }).waitFor();
     const savedChats = examples.map(site.rows);
     async function answerClear(accept) {
         const prompt = reopened.waitForEvent('dialog');
@@ -264,6 +290,8 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.locator('.cq-completed').nth(1).waitFor();
     await answerClear(true);
     await reopened.getByText(/Queue data cleared/).waitFor();
+    await reopened.getByText('History (0)', { exact: true }).waitFor();
+    assert.equal(await reopened.getByLabel('History cleanup').inputValue(), '168');
     await reopened.locator('.cq-completed').first().waitFor({ state: 'detached' });
     assert.deepEqual(examples.map(site.rows), savedChats);
     await reopened.getByRole('button', { name: 'Close diagnostics' }).click();

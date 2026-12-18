@@ -1,11 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './chat.mjs';
+import { Retention, isHistory } from './retention.mjs';
 import { SAMPLE_LIMIT } from './estimates.mjs';
 
-const DEFAULT_HOURS = 24;
-const recovery = (job) => ['failed', 'interrupted', 'review'].includes(job.state);
 export const HISTORY_LIMIT = 20;
-export const isHistory = (job) => ['completed', 'cancelled'].includes(job.state);
 
 // Only these fields cross the list API. The model prompt and unsaved answer
 // belong to the full record, which is fetched separately for a single job.
@@ -22,6 +20,7 @@ function summarize(job) {
         'state',
         'error',
         'expiresAt',
+        'historyAt',
         'finish',
         'integrity',
         'savedIntegrity',
@@ -60,7 +59,6 @@ export class JobStore {
               id TEXT PRIMARY KEY, owner TEXT, position INTEGER, state TEXT, summary TEXT, data TEXT
             );
             CREATE TABLE IF NOT EXISTS preferences (owner TEXT PRIMARY KEY, paused INTEGER);
-            CREATE TABLE IF NOT EXISTS recovery_settings (owner TEXT PRIMARY KEY, hours INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS timings (
                 owner TEXT, model TEXT, samples TEXT, PRIMARY KEY(owner, model)
             );
@@ -69,8 +67,6 @@ export class JobStore {
         // Position belongs to the scheduler. Updates to the job body must
         // preserve the ordering established by a drag or the arrow buttons.
         this.sql = {
-            hours: db.prepare('SELECT hours FROM recovery_settings WHERE owner=?'),
-            setHours: db.prepare('INSERT OR REPLACE INTO recovery_settings (owner, hours) VALUES (?,?)'),
             timings: db.prepare('SELECT model, samples FROM timings WHERE owner=?'),
             samples: db.prepare('SELECT samples FROM timings WHERE owner=? AND model=?'),
             remember: db.prepare('INSERT OR REPLACE INTO timings (owner, model, samples) VALUES (?,?,?)'),
@@ -87,7 +83,7 @@ export class JobStore {
                          WHEN state IN ('completed','cancelled') THEN 3 ELSE 2 END,
                     CASE WHEN state='waiting' THEN position END,
                     CASE WHEN state='waiting' THEN rowid END,
-                    CASE WHEN state IN ('completed','cancelled') THEN json_extract(summary,'$.ended') END DESC,
+                    CASE WHEN state IN ('completed','cancelled') THEN coalesce(json_extract(summary,'$.historyAt'), json_extract(summary,'$.ended')) END DESC,
                     rowid DESC`),
             paused: db.prepare('SELECT paused FROM preferences WHERE owner=?'),
             pause: db.prepare('INSERT OR REPLACE INTO preferences (owner, paused) VALUES (?,?)'),
@@ -102,56 +98,43 @@ export class JobStore {
             read: db.prepare(`
                 UPDATE jobs SET summary=json_remove(summary,'$.unread'), data=json_remove(data,'$.unread')
                 WHERE owner=? AND id=? AND state='completed'`),
-            expire: db.prepare(`
-                DELETE FROM jobs WHERE state IN ('failed','interrupted','review')
-                AND json_extract(summary, '$.expiresAt') <= ?
-            `),
             clearTimings: db.prepare('DELETE FROM timings WHERE owner=?'),
             dismiss: db.prepare('DELETE FROM jobs WHERE owner=? AND id=?'),
             trim: db.prepare(`
                 DELETE FROM jobs WHERE id IN (
                     SELECT id FROM jobs WHERE owner=? AND state IN ('completed','cancelled')
-                    ORDER BY json_extract(summary,'$.ended') DESC, rowid DESC LIMIT -1 OFFSET ?
+                    ORDER BY coalesce(json_extract(summary,'$.historyAt'), json_extract(summary,'$.ended')) DESC, rowid DESC LIMIT -1 OFFSET ?
                 )`),
         };
 
+        this.retention = new Retention(db);
         // Older workers stored previews and cancelled messages in both JSON columns.
-        const legacy = db.prepare(`
+        const legacy = db
+            .prepare(
+                `
             SELECT data FROM jobs WHERE (state IN ('completed','cancelled')
                 AND (json_type(data, '$.message') IS NOT NULL OR json_type(summary, '$.preview') IS NOT NULL))
             OR (state IN ('failed','interrupted','review') AND json_type(data, '$.expiresAt') IS NULL)
-        `).all();
-        if (legacy.length) this.transaction(() => {
-            for (const row of legacy) this.record(JSON.parse(row.data));
-        });
+        `
+            )
+            .all();
+        if (legacy.length)
+            this.transaction(() => {
+                for (const row of legacy) {
+                    const job = JSON.parse(row.data);
+                    if (isHistory(job)) job.historyAt ??= job.ended;
+                    this.record(job);
+                }
+            });
     }
 
-    recoveryHours(owner) {
-        return this.sql.hours.get(owner)?.hours ?? DEFAULT_HOURS;
-    }
-
-    setRecoveryHours(owner, hours) {
-        if (![1, 24, 168, 0].includes(hours)) throw new Problem('Invalid recovery window.', 400);
-        this.sql.setHours.run(owner, hours);
-        return { recoveryHours: hours };
-    }
-
-    expire(now = Date.now()) {
-        this.sql.expire.run(now);
+    updateRetention(owner, name, hours) {
+        this.transaction(() => this.retention.set(owner, name, hours));
+        return this.retention.summary(owner);
     }
 
     record(job) {
-        // Retries leave recovery. A later failure starts a new window.
-        // Explicit null means manual cleanup. Older jobs have no expiresAt field.
-        let expiresAt;
-        if (recovery(job)) {
-            expiresAt = job.expiresAt;
-            if (expiresAt === undefined) {
-                const hours = this.recoveryHours(job.owner);
-                expiresAt = hours ? Date.now() + hours * 3600000 : null;
-            }
-        }
-        job = { ...job, expiresAt };
+        job = { ...job, ...this.retention.timestamps(job) };
         const summary = summarize(job);
         const { changes } = this.sql.record.run(
             job.id,

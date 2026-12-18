@@ -26,9 +26,9 @@ Until the first successful connection, the queue controls stay out of the compos
 
 ## Queue diagnostics
 
-Select the numbered circle and then the **gear** beside the close button. Checks run when you open the dialog. Select **Run checks** to refresh them. The gear remains available when the server plugin is offline.
+Select the numbered circle and then the **gear** beside the close button. Checks run when you open the dialog. Select **Run checks** to refresh the checks and your [storage summary](#storage-and-access). The gear remains available when the server plugin is offline.
 
-![Queue diagnostics with matching extension and server versions and a listed model](diagnostics.png)
+![Queue diagnostics with the storage estimate, recovery window and history cleanup controls](diagnostics.png)
 
 - **Server plugin unreachable** can mean that the server component is missing, old or disabled, the session has expired, or SillyTavern cannot be reached. Confirm both components are installed, check `enableServerPlugins`, restart the server and refresh. If the circle itself is missing, check the browser extension installation first.
 - **Chat integrity disabled** means background writes are blocked. Enable `backups.chat.checkIntegrity` and restart. The database check reads your queue preferences. A paused worker can be resumed from the queue.
@@ -69,7 +69,7 @@ Completed replies are saved in their original chats, including those you haven�
 
 **Mark all read** appears beside **Clear history** when you have unread replies. It marks the current unread entries as read across your devices. Later replies stay unread. Use **×** to dismiss a single history entry. Both actions keep the saved conversation intact.
 
-**Queue complete** appears when at least one saved reply is in History, the queue is unpaused and no jobs are pending or need attention. **Clear history** removes completed and cancelled entries and unread markers from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items.
+**Queue complete** appears when at least one saved reply is in History, the queue is unpaused and no jobs are pending or need attention. **Clear history** removes completed and cancelled entries and unread markers from this list. All chats and saved messages stay intact. Hover over, focus or tap the **ⓘ** beside **Clear history** for details. The history holds up to 20 completed or cancelled items. Set **History cleanup** in the gear to remove older entries automatically.
 
 | History on desktop | Clear history tooltip on mobile |
 | --- | --- |
@@ -121,15 +121,27 @@ Chat Queue uses a local SQLite file at `data/_chat-queue/jobs.sqlite` by default
 | Waiting, paused or generating | Message, prompt with chat context, request settings and finished swipes | Generation finishing removes the model request. Pausing keeps pending work until you resume or cancel. |
 | Saving | Message and unsaved results | A verified save removes all message and result text from the queue. The original chat keeps the saved turn. |
 | Failed, interrupted or awaiting review | Text and request or result data needed for recovery | Retry successfully, dismiss the item or use **Clear data**. Otherwise the recovery window applies. |
-| Completed or cancelled | History details such as chat name, model, timing and unread status, without message previews | Dismiss the entry, clear history or let newer entries push it out of the latest 20 per account. No time limit applies to these details. |
+| Completed or cancelled | History details such as chat name, model, timing and unread status, without message previews | Dismiss the entry, clear history or let newer entries push it out of the latest 20 per account. An optional History cleanup window can remove entries sooner. |
 
 Cancelling discards the queued draft. Stopping a batch with finished choices saves those choices first. On upgrade, the plugin removes existing history previews and cancelled draft text and gives older recovery items 24 hours from first startup. Back up any wanted drafts before upgrading.
 
+#### History cleanup
+
+Open the queue gear and select **History cleanup**. The default is **Off**, which keeps the 20-entry limit without an age limit. Choose **1 hour**, **24 hours**, **7 days** or **30 days**. The setting follows your account across devices.
+
+Confirming applies the window to existing and future history, including unread entries. Older entries disappear immediately. Age starts when the job enters history after a verified save or cancellation. Switching cleanup off preserves remaining entries. This setting leaves pending jobs, recovery items, timing samples and saved chats alone.
+
 The worker checks for expired items on startup and every minute, even with no tabs open. If the plugin is stopped or uninstalled, the database stays on disk and cleanup waits until the plugin runs again.
+
+#### Estimated queue storage
+
+The gear shows the number and approximate size of pending jobs, recovery items containing unsaved text and history entries. The total measures the two JSON records stored for each job on this account, including metadata. SQLite overhead, timing samples, settings, backups and saved chats are excluded. The SQLite file can stay the same size after cleanup because it can reuse freed space.
+
+Open the gear or choose **Run checks** to refresh the figures. Changing either setting or clearing data also refreshes the estimate. **Copy diagnostics** excludes storage figures and both settings.
 
 - **Clear history** removes only completed and cancelled entries.
 - **Queue gear → Clear data** shows how many history and recovery items will be removed. Confirming permanently discards those items, including unsaved replies, and resets timing estimates for your account. If the list changes, review it again. To remove pending work, cancel it separately.
-- Both actions preserve SillyTavern chats, pending jobs, the pause setting, recovery window and browser preferences. Neither affects another account. The timing records hold up to 12 durations per account and model and contain no prompts or replies.
+- Both actions preserve SillyTavern chats, pending jobs, the pause setting, both cleanup preferences and browser preferences. Neither affects another account. The timing records hold up to 12 durations per account and model and contain no prompts or replies.
 
 The plugin uses the current SillyTavern account and its authenticated local generation endpoint. Session headers stay in memory. The queue directory and file use owner-only permissions. Protect the data volume and backups like your original chats. Clearing queue records does not erase existing backups, SillyTavern logs or records kept by your model service.
 

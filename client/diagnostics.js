@@ -2,25 +2,26 @@ import { button, el, icon } from './dom.js';
 import { context, request, supportsQueue } from './integration.js';
 import { checks, clientVersion, reportText } from './report.js';
 import { showSetup } from './setup.js';
-import { pending } from './state.js';
+import { createStorage } from './storage.js';
 
 async function inspect() {
     const c = context();
     const { custom_url, custom_model } = c.chatCompletionSettings;
     const body = supportsQueue(c) ? { custom: true, url: custom_url, model: custom_model } : {};
     const health = await request('health', body).catch(() => null);
-    if (health) return {
-        rows: checks(health),
-        matches: health.pluginVersion === clientVersion,
-        hours: health.recoveryHours,
-    };
+    if (health)
+        return {
+            rows: checks(health),
+            matches: health.pluginVersion === clientVersion,
+            available: health.database,
+        };
     const info = await fetch('/version', { signal: AbortSignal.timeout(4000) })
         .then((r) => r.json())
         .catch(() => null);
     return { rows: checks(null, info?.pkgVersion), matches: false };
 }
 
-export function showDiagnostics(onClear) {
+export function showDiagnostics(onChange) {
     const dialog = el('dialog', 'cq-review cq-diagnostics');
     dialog.setAttribute('aria-label', 'Queue diagnostics');
     const header = el('div', 'cq-diag-line');
@@ -39,65 +40,7 @@ export function showDiagnostics(onClear) {
     const run = button('cq-control', 'Run checks', 'rotate', 'Run checks');
     const copy = button('cq-control', 'Copy diagnostics', 'copy', 'Copy diagnostics');
     actions.append(run, copy);
-    const storage = el('div', 'cq-storage');
-    const row = el('label', 'cq-diag-line');
-    const windowSelect = el('select', '');
-    windowSelect.setAttribute('aria-label', 'Recovery window');
-    for (const [hours, name] of [[1, '1 hour'], [24, '24 hours'], [168, '7 days'], [0, 'Until dismissed']]) {
-        windowSelect.add(new Option(name, String(hours)));
-    }
-    row.append(el('strong', '', 'Recovery window'), windowSelect);
-    const note = el('div', 'cq-diag-note');
-    note.setAttribute('role', 'status');
-    let savedHours;
-    function displayHours(hours, saved = false) {
-        savedHours = hours;
-        windowSelect.value = String(hours);
-        note.textContent = (saved ? 'Saved. ' : '') + (hours
-            ? 'Applies to future failures, interruptions and replies needing review on this account.'
-            : 'Future recovery items can keep unsaved text indefinitely. Existing deadlines stay unchanged.');
-    }
-    windowSelect.onchange = async () => {
-        windowSelect.disabled = run.disabled = true;
-        try {
-            const result = await request('recovery', { hours: Number(windowSelect.value) });
-            displayHours(result.recoveryHours, true);
-        } catch (error) {
-            windowSelect.value = String(savedHours);
-            note.textContent = error.message;
-        } finally {
-            windowSelect.disabled = run.disabled = false;
-        }
-    };
-    const cleanup = el('div', 'cq-diag-line');
-    const clear = button('cq-control', 'Clear data', 'trash-can', 'Clear data');
-    const feedback = el('div', 'cq-diag-note', 'Remove history, recovery items and timing estimates for this account.');
-    feedback.setAttribute('role', 'status');
-    cleanup.append(feedback, clear);
-    storage.append(row, note, cleanup);
-    clear.onclick = async () => {
-        clear.disabled = true;
-        try {
-            const { jobs } = await request('list');
-            if (!dialog.open) return;
-            const inactive = jobs.filter((job) => !pending(job));
-            const recovery = inactive.filter((job) => job.error).length;
-            const warning = recovery ? ' This permanently discards unsaved text in recovery items.' : '';
-            const question = 'Clear queue data for this account?\n\nHistory entries: ' +
-                (inactive.length - recovery) + '\nRecovery items: ' + recovery +
-                '\nTiming estimates will reset.' + warning +
-                '\n\nSaved chats, pending jobs and settings stay intact.';
-            if (!confirm(question)) return;
-            const items = inactive.map(({ id, state, expiresAt }) => ({ id, state, expiresAt }));
-            await request('clear-data', { items });
-            feedback.textContent = 'Queue data cleared. Saved chats and pending jobs are unchanged.';
-            onClear();
-        } catch (error) {
-            feedback.textContent = error.message;
-        } finally {
-            clear.disabled = false;
-        }
-    };
+    const storage = createStorage(dialog, run, onChange);
     const manual = el('pre', '');
     manual.hidden = true;
     let report;
@@ -113,15 +56,15 @@ export function showDiagnostics(onClear) {
         }
     };
     async function refresh() {
-        run.disabled = copy.disabled = storage.hidden = manual.hidden = setup.hidden = true;
+        run.disabled = copy.disabled = storage.section.hidden = manual.hidden = setup.hidden = true;
         status.textContent = 'Checking installation and model list…';
         list.replaceChildren();
-        const { rows, matches, hours } = await inspect();
+        const { rows, matches, available } = await inspect();
         if (!dialog.open) return;
         report = reportText(rows);
         setup.hidden = matches;
-        storage.hidden = !matches || !Number.isInteger(hours);
-        if (!storage.hidden) displayHours(hours);
+        const issue = await storage.load(matches && available);
+        if (!dialog.open) return;
         for (const { label, value, hint } of rows) {
             const row = el('div', 'cq-diag-line');
             const name = el('span', '');
@@ -133,7 +76,8 @@ export function showDiagnostics(onClear) {
                 list.append(el('div', 'cq-diag-hint', hint));
             }
         }
-        status.textContent = rows.some((row) => row.hint) ? 'Review the highlighted checks.' : 'Checks complete.';
+        status.textContent =
+            issue ?? (rows.some((row) => row.hint) ? 'Review the highlighted checks.' : 'Checks complete.');
         run.disabled = copy.disabled = false;
     }
     run.onclick = refresh;
@@ -145,7 +89,7 @@ export function showDiagnostics(onClear) {
         el('div', 'cq-diag-note', 'Copies only versions and check results. No chats, names, addresses or keys.'),
         actions,
         manual,
-        storage
+        storage.section
     );
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);

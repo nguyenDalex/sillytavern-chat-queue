@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { Problem } from './chat.mjs';
 import { editSlot, withMessage } from './model.mjs';
-import { HISTORY_LIMIT, JobStore, isHistory } from './store.mjs';
+import { isHistory } from './retention.mjs';
+import { HISTORY_LIMIT, JobStore } from './store.mjs';
 import { estimateQueue } from './estimates.mjs';
 
 const ACTIVE_LIMIT = 20;
@@ -13,7 +14,7 @@ const isActive = (job) => ['waiting', 'running', 'saving'].includes(job.state);
 export class Queue {
     constructor(file, services) {
         this.store = new JobStore(file);
-        this.store.expire();
+        this.store.retention.expire();
         this.services = services;
         this.sessions = new Map();
         this.editors = new Map();
@@ -30,9 +31,9 @@ export class Queue {
         // Cleanup must also run with every browser closed.
         this.cleanup = setInterval(() => {
             try {
-                this.store.expire();
+                this.store.retention.expire();
             } catch (error) {
-                console.error('[chat-queue] Recovery cleanup failed', error.code ?? error.name);
+                console.error('[chat-queue] Queue cleanup failed', error.code ?? error.name);
             }
         }, 60_000);
         this.cleanup.unref();
@@ -149,19 +150,33 @@ export class Queue {
         this.store.setOrder(owner, ids);
     }
 
+    clearPreview(owner) {
+        return this.store
+            .list(owner)
+            .jobs.filter((job) => !isActive(job))
+            .map(({ id, state, expiresAt }) => ({ id, state, expiresAt }));
+    }
+
     clearData(owner, confirmed) {
-        const inactive = this.store.list(owner).jobs.filter((job) => !isActive(job));
+        const inactive = this.clearPreview(owner);
         // A job may finish, fail or be retried on another device during confirmation.
         if (
             !Array.isArray(confirmed) ||
             confirmed.length !== inactive.length ||
-            inactive.some(({ id, state, expiresAt }, i) =>
-                confirmed[i]?.id !== id || confirmed[i]?.state !== state || confirmed[i]?.expiresAt !== expiresAt
+            inactive.some(
+                ({ id, state, expiresAt }, i) =>
+                    confirmed[i]?.id !== id ||
+                    confirmed[i]?.state !== state ||
+                    confirmed[i]?.expiresAt !== expiresAt
             )
         ) {
             throw new Problem('The queue changed. Check the items and confirm again.');
         }
-        this.store.clearData(owner, inactive.map((job) => job.id));
+        this.store.clearData(
+            owner,
+            inactive.map((job) => job.id)
+        );
+        return this.store.retention.summary(owner);
     }
 
     action(owner, id, action, { order, target } = {}) {

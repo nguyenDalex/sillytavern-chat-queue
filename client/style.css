@@ -867,11 +867,11 @@ dialog.cq-diagnostics {
 }
 .cq-diag-line strong { font-size: 18px; }
 .cq-diag-list {
-    margin: 14px 0;
-    padding: 10px 0;
+    margin: 9px 0;
+    padding: 6px 0;
     border-block: 1px solid var(--cq-border);
 }
-.cq-diag-list .cq-diag-line { padding: 5px 0; font-size: 14px; }
+.cq-diag-list .cq-diag-line { padding: 3px 0; font-size: 14px; }
 .cq-diag-line b { font-size: 13px; font-variant-numeric: tabular-nums; }
 .cq-diag-line span i { width: 22px; color: var(--cq-accent); }
 .cq-diag-warn span i, .cq-diag-warn b { color: var(--cq-warn); }
@@ -883,10 +883,15 @@ dialog.cq-diagnostics {
 .cq-diagnostics .cq-diag-actions button:last-child { background: var(--cq-accent); color: #112e2a; }
 
 .cq-storage {
-    margin-top: 14px;
-    padding-top: 12px;
+    margin-top: 10px;
+    padding-top: 10px;
     border-top: 1px solid var(--cq-border);
+    font-size: 14px;
 }
+.cq-usage { margin-bottom: 6px; }
+.cq-usage .cq-diag-line { color: var(--cq-muted); margin-top: 4px; font-size: 13px; }
+.cq-usage b { color: var(--cq-text); white-space: nowrap; }
+.cq-storage label { margin: 4px 0; }
 .cq-storage .cq-diag-line strong { font-size: 14px; }
 .cq-storage select {
     width: auto;
@@ -896,7 +901,8 @@ dialog.cq-diagnostics {
     padding: 4px 8px;
     font-size: 16px;
 }
-.cq-storage > .cq-diag-note { margin: 6px 0 12px; }
+.cq-storage > .cq-diag-note { margin: 5px 0 8px; }
+.cq-storage > .cq-diag-note:empty { display: none; }
 .cq-storage button.cq-control {
     flex-shrink: 0;
     min-height: 44px;

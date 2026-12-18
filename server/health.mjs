@@ -50,7 +50,6 @@ export function registerHealth(router, startup, getQueue) {
         if (queue && !queue.closed) {
             try {
                 result.worker = queue.store.isPaused(owner) ? 'paused' : 'ready';
-                result.recoveryHours = queue.store.recoveryHours(owner);
                 result.database = true;
             } catch {
                 result.database = false;

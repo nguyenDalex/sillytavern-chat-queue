@@ -134,7 +134,9 @@ export async function init(router) {
             payload,
         });
     });
-    post('/recovery', (owner, dirs, body) => queue.store.setRecoveryHours(owner, body.hours));
+    post('/storage', (owner) => queue.store.retention.summary(owner));
+    post('/retention', (owner, dirs, body) => queue.store.updateRetention(owner, body.name, body.hours));
+    post('/clear-preview', (owner) => ({ items: queue.clearPreview(owner) }));
     post('/clear-data', (owner, dirs, body) => queue.clearData(owner, body.items));
     post('/action', (owner, dirs, body) => queue.action(owner, body.id, body.action, body));
     post('/edit', (owner, dirs, body) => queue.edit(owner, body));
