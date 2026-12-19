@@ -34,6 +34,26 @@ If the browser blocks clipboard access, select the command and copy it manually.
 
 Until the first successful connection, the queue controls stay out of the composer and Enter keeps its normal behavior. If the connection drops later in the same tab, pressing Enter keeps your draft in the composer. Use **Send** for a foreground generation.
 
+## Model connections
+
+In **API Connections**, choose **Chat Completion → Custom (OpenAI-compatible)**. Use the model’s base URL as seen by the SillyTavern server. For example, [KoboldCpp](https://github.com/LostRuins/koboldcpp#apis-and-integrations) normally uses port 5001. SillyTavern appends `/chat/completions` for you.
+
+| Where the model runs | Example base URL |
+| --- | --- |
+| On the same machine as native SillyTavern | `http://127.0.0.1:5001/v1` or `http://localhost:5001/v1` |
+| On the Docker host, when the host alias is configured | `http://host.docker.internal:5001/v1` |
+| On another computer on your trusted LAN | `http://192.168.1.50:5001/v1` |
+| In a service named `koboldcpp` on a shared Docker network | `http://koboldcpp:5001/v1` |
+
+Select the model, connect, let SillyTavern save the settings, then open **Options → Diagnostics → Run checks**. Normal Send can work with connections the queue rejects.
+
+- **Invalid URL** — Use HTTP and a supported host. The private ranges are `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`. Public addresses, dotted service domains, IPv6, embedded credentials, query strings and fragments are unsupported.
+- **Name unavailable** or **Blocked address** — Use a single service name such as `koboldcpp` and its container port. Check that both containers share a network. Every address returned to SillyTavern for that name must be a private IPv4 address.
+- **Proxy enabled** or **Redirect blocked** — The queue needs a direct connection to the final private base URL. It does not follow redirects for LAN or service destinations.
+- **Unverified** — Check that the model offers `/models` and that the server can reach it. If SillyTavern enforces `privateAddressWhitelist`, the administrator must allow the trusted model IP. Keep the whitelist enabled.
+
+**Use a trusted, isolated network.** HTTP carries prompts, replies and any model API key in plaintext. A private address does not verify the model’s identity. [Read the network safeguards](../SECURITY.md#model-network-access).
+
 ## Queue diagnostics
 
 Select the numbered circle and choose **Options → Diagnostics**. Checks run the first time you open this tab. Switch back to **General** to continue editing queue options. Select **Run checks** to refresh the checks and your [storage summary](#storage-and-access). When the server plugin is offline, **Options** opens directly to **Diagnostics**.
@@ -211,6 +231,6 @@ The plugin uses the current SillyTavern account and its authenticated local gene
 
 Tested on SillyTavern 1.19.1 on native Node.js and in a single Docker container with server plugins and native chat integrity checks enabled. Requires Node.js with built-in SQLite support (22.13+ on the Node 22 line, 24 or 26). There are no runtime npm dependencies. The server plugin checks for SillyTavern 1.19.x and wraps its native chat save handler in memory. Review that integration before upgrading. No SillyTavern source files are changed.
 
-This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on SillyTavern’s local IPv4 port and custom OpenAI-compatible HTTP endpoints on `host.docker.internal`, `127.0.0.1` or `localhost`. The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
+This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on SillyTavern’s local IPv4 port and [local, LAN and Docker model connections](#model-connections). The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
 
 Use foreground generation for groups, attachments, commands, tools, custom headers, proxies or custom prompt transformations. Dry runs skip extension generation interceptors. Background replies do not run browser-only output filters, post-generation macros or message-received automations. Keep other background-generation extensions disabled to avoid competing behavior.

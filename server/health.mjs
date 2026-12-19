@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { localEndpoint, session } from './model.mjs';
+import { session } from './model.mjs';
+import { EndpointProblem } from './endpoint.mjs';
+import { withEndpoint } from './relay.mjs';
 
 export const pluginVersion = '1.11.0';
 
@@ -15,22 +17,25 @@ export async function modelStatus(req) {
     } catch {
         return 'settings';
     }
-    if (!localEndpoint(url)) return 'unsupported';
     if (url !== req.body.url) return 'unsaved';
     if (!req.body.model) return 'missing';
     try {
         const { port, headers } = session(req);
-        const response = await fetch('http://127.0.0.1:' + port + '/api/backends/chat-completions/status', {
-            method: 'POST',
-            headers,
-            redirect: 'error',
-            signal: AbortSignal.timeout(5000),
-            body: JSON.stringify({ chat_completion_source: 'custom', custom_url: url }),
+        const signal = AbortSignal.timeout(5000);
+        return await withEndpoint(url, 'status', signal, async (custom_url) => {
+            const response = await fetch('http://127.0.0.1:' + port + '/api/backends/chat-completions/status', {
+                method: 'POST',
+                headers,
+                redirect: 'error',
+                signal,
+                body: JSON.stringify({ chat_completion_source: 'custom', custom_url }),
+            });
+            const data = await response.json();
+            if (!response.ok || data?.error || !Array.isArray(data?.data)) return 'unavailable';
+            return data.data.some((entry) => entry?.id === req.body.model) ? 'available' : 'unlisted';
         });
-        const data = await response.json();
-        if (!response.ok || data?.error || !Array.isArray(data?.data)) return 'unavailable';
-        return data.data.some((entry) => entry?.id === req.body.model) ? 'available' : 'unlisted';
-    } catch {
+    } catch (error) {
+        if (error instanceof EndpointProblem) return error.code;
         return 'unavailable';
     }
 }

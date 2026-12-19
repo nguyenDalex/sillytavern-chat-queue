@@ -15,6 +15,14 @@ Remove prompts, chat content, account names, cookies, API keys, tokens, network 
 - Chat safety depends on checking the target revision and verifying the final write. External writers, forced overwrites and simultaneous processes can bypass those safeguards. Back up chats before upgrading and test on disposable data.
 - Check [compatibility](docs/usage.md#compatibility) before upgrading SillyTavern. Review changes to its save handler and generation API before widening the supported version range.
 
+## Model network access
+
+The server checks the submitted URL against the signed-in profile’s saved Custom URL before looking up any service name. The queue keeps that URL with the job. For [private IPv4 and Docker service connections](docs/usage.md#model-connections), it checks all resolved addresses on submission and again for each model list request, generation, swipe and retry. Every result must be in an [RFC 1918 range](https://www.rfc-editor.org/rfc/rfc1918). The address used for a request is fixed for that request. A later request can use a new private address after a service restarts.
+
+For these connections, the plugin opens a temporary listener on `127.0.0.1` with a random, single-use path. SillyTavern builds the request and applies the model credential. The listener accepts only the expected model operation, forwards it to the checked IP through the server’s HTTP agent and blocks redirects. SillyTavern cookies and CSRF headers stay on the server. Existing loopback and `host.docker.internal` connections continue through SillyTavern’s normal route.
+
+Use only trusted models, DNS and networks. HTTP is unencrypted and private addresses can be reassigned. A single-label name may also resolve through your system’s DNS search list. Chat Queue cannot verify that a name belongs to a specific container. On shared servers, restrict outbound traffic to trusted models with SillyTavern’s `privateAddressWhitelist` and host network controls. A saved URL alone does not establish trust. LAN and service requests are unavailable when SillyTavern’s outgoing request proxy is enabled.
+
 ## Setup and recovery
 
 Chat Queue applies selected zero-trust principles. It does not provide a sandbox or a guarantee that downloaded code is safe. SillyTavern gives server plugins the host process’s permissions. Review both components and run SillyTavern under a dedicated account with limited file access where possible.

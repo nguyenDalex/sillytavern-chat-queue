@@ -22,7 +22,7 @@ The browser and server load their modules directly. Keep source files in the top
 | Input | `client/input.js` handles Enter, mobile input and composition. `client/drag.js` manages pointer gestures. |
 | Setup | `client/setup.js` shows the guide. `client/setup-plan.js` chooses safe command text and checks readiness. `install.mjs` copies components and `configure.mjs` handles the opt-in configuration change. |
 | Server and storage | `server/index.mjs` authenticates requests. `server/queue.mjs` owns scheduling, editor holds, retries and recovery. `server/store.mjs` owns SQL and the fields returned in queue lists. |
-| Model and chat files | `server/model.mjs` validates requests and parses replies. `server/chat.mjs` checks revisions, coordinates native saves and verifies the written pair. |
+| Model and chat files | `server/model.mjs` validates requests and parses replies. `server/endpoint.mjs` checks addresses and `server/relay.mjs` forwards private-network requests to a fixed IP. `server/chat.mjs` checks revisions, coordinates native saves and verifies the written pair. |
 
 Keep the save sequence intact. The worker records the finished reply in SQLite before writing to the chat. On restart, a job in `saving` resumes at the file check. A job in `running` becomes `interrupted` and waits for an explicit retry. A verified save releases the stored reply and leaves the history preview.
 

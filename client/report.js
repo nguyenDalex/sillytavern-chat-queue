@@ -4,7 +4,24 @@ const models = new Map([
     ['available', ['Listed']],
     ['missing', ['No model', 'Choose a model in API Connections.']],
     ['unsaved', ['Unsaved', 'Save the connection in SillyTavern and run checks again.']],
-    ['unsupported', ['Unsupported', 'Choose a local HTTP Custom Chat Completion connection.']],
+    ['unsupported', ['Unsupported', 'Choose Chat Completion → Custom (OpenAI-compatible) in API Connections.']],
+    [
+        'endpoint',
+        [
+            'Invalid URL',
+            'Use HTTP with localhost, 127.0.0.1, host.docker.internal, a private IPv4 address or a single Docker service name. Omit credentials, query strings and fragments.',
+        ],
+    ],
+    [
+        'unresolved',
+        [
+            'Name unavailable',
+            'Check the service name and make sure SillyTavern and the model share a Docker network.',
+        ],
+    ],
+    ['nonprivate', ['Blocked address', 'All model service addresses must be private IPv4 addresses.']],
+    ['redirect', ['Redirect blocked', 'Save the final private model base URL in API Connections.']],
+    ['proxy', ['Proxy enabled', 'LAN and Docker services require a direct connection without a request proxy.']],
     ['settings', ['Unavailable', 'Save your SillyTavern settings and try again.']],
     ['unlisted', ['Unlisted', 'The endpoint responded but did not list the selected model. Check its ID.']],
     [

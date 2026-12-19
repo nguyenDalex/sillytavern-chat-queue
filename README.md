@@ -64,10 +64,12 @@ If a chat changes during generation, check [Needs review](docs/usage.md#recovery
 | --- | --- |
 | SillyTavern | One server process on 1.19.x. Tested on 1.19.1 with native Node.js and Docker. |
 | Node.js | Built-in SQLite. Use Node 22.13+ on the 22.x line, 24 or 26. Docker Compose users can use the Node.js runtime in the SillyTavern image. The extension has no runtime npm dependencies. |
-| Model | A saved **Custom Chat Completion** connection to a local OpenAI-compatible HTTP endpoint on `127.0.0.1`, `localhost` or `host.docker.internal`. |
+| Model | A saved **Chat Completion → Custom (OpenAI-compatible)** connection over HTTP. Use loopback, `host.docker.internal`, a [private IPv4 address or Docker service name](docs/usage.md#model-connections). |
 | Chats | Saved one-to-one text chats. One pending request per chat, up to 20 active per account. |
 
 SillyTavern must accept local HTTP requests on `127.0.0.1`. The plugin checks the SillyTavern version and wraps the native chat save handler in memory. Use the native Send button for groups, files, slash commands and tools. See [connection and generation limits](docs/usage.md#compatibility) before installing.
+
+For KoboldCpp, use a base URL such as `http://koboldcpp:5001/v1` on a shared Docker network or `http://192.168.1.50:5001/v1` for a trusted LAN host. Substitute your server’s address and port. **HTTP sends prompts and any model API key without encryption.** Use a trusted network and keep SillyTavern’s access controls in place.
 
 ## Install
 

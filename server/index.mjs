@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveEndpoint } from './endpoint.mjs';
 import { registerHealth } from './health.mjs';
 import { capture, generate, session } from './model.mjs';
 import {
@@ -79,14 +80,16 @@ export async function init(router) {
     // Use the authenticated request's profile. No owner, credential, folder or
     // upstream path may be supplied by the caller.
     function post(route, fn, { connect = true } = {}) {
-        router.post(route, (req, res) => {
+        router.post(route, async (req, res) => {
             res.set('Cache-Control', 'no-store');
             try {
                 const owner = req.user?.profile?.handle;
                 if (!owner || !req.user.directories) throw new Problem('Sign in to SillyTavern.', 403);
-                if (connect) queue.connect(owner, session(req));
+                const connection = connect ? session(req) : null;
                 const data = fn(owner, req.user.directories, req.body ?? {});
-                res.json(data ?? queue.list(owner));
+                const result = data instanceof Promise ? await data : data;
+                if (connection) queue.connect(owner, connection);
+                res.json(result ?? queue.list(owner));
             } catch (err) {
                 if (err instanceof Problem) return res.status(err.status).json({ error: err.message });
                 console.error('[chat-queue] Request error', err.code ?? err.name);
@@ -96,7 +99,7 @@ export async function init(router) {
     }
     post('/list', (owner) => queue.list(owner));
     post('/anchor', (owner, dirs, body) => ({ revision: anchor(dirs, body, body.view) }));
-    post('/enqueue', (owner, dirs, body) => {
+    post('/enqueue', async (owner, dirs, body) => {
         const swiping = body.kind === 'swipe';
         const replying = body.kind === 'reply';
         const replyCount = body.replyCount ?? 1;
@@ -117,8 +120,12 @@ export async function init(router) {
         ) {
             throw new Problem('Invalid chat or message.', 400);
         }
-        const settings = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings.json'), 'utf8'));
-        const payload = capture(body.payload, settings.oai_settings?.custom_url, swiping ? 'swipe' : 'normal');
+        const savedURL = () =>
+            JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings.json'), 'utf8')).oai_settings?.custom_url;
+        const payload = capture(body.payload, savedURL(), swiping ? 'swipe' : 'normal');
+        await resolveEndpoint(payload.custom_url);
+        if (savedURL() !== payload.custom_url)
+            throw new Problem('Connection changed. Check your model and queue again.');
         const { id, chat, avatar, label, user, message, integrity, revision } = body;
         const persona =
             typeof body.persona === 'string' && /^\/?thumbnail\?type=persona&file=[^/]+$/.test(body.persona)

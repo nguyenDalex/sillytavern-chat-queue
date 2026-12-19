@@ -120,7 +120,8 @@ test('model check uses only saved local endpoints and never generates or echoes 
     });
     assert.equal(await modelStatus(req), 'settings');
     save('https://example.org');
-    assert.equal(await modelStatus(req), 'unsupported');
+    assert.equal(await modelStatus(req), 'unsaved');
+    assert.equal(await modelStatus({ ...req, body: { ...req.body, url: 'https://example.org' } }), 'endpoint');
     save(url + '/other');
     assert.equal(await modelStatus(req), 'unsaved');
     assert.equal(call.mock.callCount(), 0);

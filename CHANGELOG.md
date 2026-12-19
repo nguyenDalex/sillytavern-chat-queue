@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Queue Chat Completion requests to saved private IPv4 addresses and single Docker service names. Check the destination for every request and block redirects on these connections.
+- Explain invalid URLs, DNS failures, blocked addresses, redirects and proxy settings separately in Diagnostics.
+
 ## 1.11.0
 
 - Open the arrow beside Queue to choose extra swipes on desktop or mobile. The menu now shows the action for the last saved message in place of the separate wand action.

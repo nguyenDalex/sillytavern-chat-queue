@@ -89,7 +89,7 @@ export async function enqueue({ source, count = 1 } = {}) {
         throw new Error('Finish editing, saving or generating, and remove any attachments first.');
     if (!source && raw.trimStart().startsWith('/')) throw new Error('Send commands with the normal Send button.');
     if (!supportsQueue(c)) {
-        throw new Error('Choose your local Custom Chat Completion connection.');
+        throw new Error('Choose Chat Completion → Custom (OpenAI-compatible) in API Connections.');
     }
     const settings = structuredClone(c.chatCompletionSettings);
     if (source || count > 1) settings.n = 1;

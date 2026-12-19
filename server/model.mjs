@@ -1,16 +1,11 @@
 import { Problem } from './chat.mjs';
+import { endpoint } from './endpoint.mjs';
+import { withEndpoint } from './relay.mjs';
 
 const MAX_BYTES = 32 * 1024 * 1024;
 const fail = (reason) => {
     throw new Problem(reason);
 };
-
-export function localEndpoint(url) {
-    return (
-        typeof url === 'string' &&
-        /^http:\/\/(host\.docker\.internal|127\.0\.0\.1|localhost)(:\d+)?(\/[\w.-]+)*\/?$/.test(url)
-    );
-}
 
 // Persist a narrow subset of Chat Completion fields. Connection credentials
 // are applied by SillyTavern, never copied into the job or into browser storage.
@@ -20,11 +15,11 @@ export function capture(data, configuredURL, type = 'normal') {
         data.chat_completion_source !== 'custom' ||
         data.type !== type ||
         !['normal', 'swipe'].includes(type) ||
-        data.custom_url !== configuredURL ||
-        !localEndpoint(configuredURL)
+        data.custom_url !== configuredURL
     ) {
-        fail('Choose the saved local Custom Chat Completion connection and try again.');
+        fail('Choose Chat Completion → Custom (OpenAI-compatible) and save the connection before queuing.');
     }
+    endpoint(configuredURL);
     if (
         !Array.isArray(data.messages) ||
         !data.messages.length ||
@@ -188,17 +183,19 @@ export function session(req) {
 export async function generate(payload, connection, signal, progress) {
     // A fresh request owned by the worker. Closing the page does not abort it.
     const url = 'http://127.0.0.1:' + connection.port + '/api/backends/chat-completions/generate';
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: connection.headers,
-        redirect: 'error',
-        signal,
-        body: JSON.stringify(payload),
-    }).catch((error) => {
-        if (error.cause?.code === 'ECONNREFUSED') throw new Refused();
-        throw error;
+    return withEndpoint(payload.custom_url, 'generate', signal, async (custom_url) => {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: connection.headers,
+            redirect: 'error',
+            signal,
+            body: JSON.stringify({ ...payload, custom_url }),
+        }).catch((error) => {
+            if (error.cause?.code === 'ECONNREFUSED') throw new Refused();
+            throw error;
+        });
+        const result = await parseReply(response, payload.stream, progress);
+        if (!payload.include_reasoning) result.reasoning = '';
+        return result;
     });
-    const result = await parseReply(response, payload.stream, progress);
-    if (!payload.include_reasoning) result.reasoning = '';
-    return result;
 }
