@@ -124,6 +124,9 @@ export function createSchedule(pause, update) {
         items[(keys[e.key] + items.length) % items.length].focus();
     };
     function dismissOutside(e) {
+        // SillyTavern refocuses the composer shortly after a chat loads.
+        // Real taps there already dismiss the menu on pointerdown.
+        if (e.type === 'focusin' && e.target.id === 'send_textarea') return;
         if (!menu.hidden && !arrow.contains(e.target) && !menu.contains(e.target)) close();
     }
     document.addEventListener('pointerdown', dismissOutside, true);

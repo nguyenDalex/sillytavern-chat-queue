@@ -891,6 +891,8 @@ test(
         // A short, empty queue must not clip the last item in the dropdown.
         await tap('Pause queue');
         await tap('Schedule');
+        // Reproduce SillyTavern's delayed focus after switching characters.
+        await page.locator('#send_textarea').evaluate((field) => field.focus());
         await tap('Custom date and time');
         await tap('Cancel');
         await tap('Schedule');
