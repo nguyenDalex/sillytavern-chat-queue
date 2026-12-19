@@ -29,6 +29,7 @@ dialog.cq-review,
 }
 .cq-split[hidden],
 #cq-options[hidden],
+#cq-options [hidden],
 #cq-menu[hidden],
 #cq-menu [hidden],
 .cq-review [hidden],
@@ -972,7 +973,7 @@ dialog.cq-editor {
 }
 .cq-split .cq-arrow:hover:not(:disabled),
 .cq-split .cq-arrow[aria-expanded='true'],
-#cq-options button:hover {
+#cq-options button:hover:where(:not(:disabled)) {
     background: var(--cq-hover);
 }
 #cq-options {
@@ -980,6 +981,7 @@ dialog.cq-editor {
     z-index: 5010;
     box-sizing: border-box;
     overflow: auto;
+    overscroll-behavior: contain;
     width: min(284px, calc(100vw - 16px));
     padding: 14px;
     border-radius: 15px;
@@ -1004,6 +1006,33 @@ dialog.cq-editor {
     border-radius: var(--cq-control-radius);
     border: 1px solid var(--cq-control-border);
     font-weight: 600;
+}
+#cq-options .cq-swipe-footer {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--cq-border);
+}
+#cq-options .cq-swipe-footer button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px;
+    font-size: 14px;
+    color: var(--cq-accent);
+    background: color-mix(in srgb, var(--cq-accent) 8%, transparent);
+    border-color: color-mix(in srgb, var(--cq-accent) 40%, transparent);
+}
+#cq-options .cq-swipe-footer button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--cq-accent) 16%, transparent);
+    border-color: var(--cq-accent);
+}
+#cq-options .cq-swipe-footer button:disabled {
+    color: var(--cq-muted);
+    border-color: var(--cq-border);
+    background: transparent;
+    cursor: default;
 }
 #cq-options button[aria-pressed='true'] {
     background: var(--cq-accent);

@@ -1,6 +1,5 @@
 import { queueOptions } from './queue-options.js';
 import { createSchedule } from './schedule.js';
-import { addSwipeAction } from './swipe-action.js';
 import { createQueueButton } from './swipe-options.js';
 import { actionButton, button, el, icon, iconButton } from './dom.js';
 import { bindQueueInput } from './input.js';
@@ -76,7 +75,7 @@ export function createPanel(handlers) {
     const slot = el('div', 'cq-slot');
     slot.append(badge);
     document.getElementById('top-settings-holder').append(slot);
-    const queueButton = createQueueButton(() => handlers.submit({ fromButton: true }), composer());
+    const queueButton = createQueueButton(handlers, composer());
     const { add } = queueButton;
     const strip = button('cq-strip', 'View queued message');
     document.getElementById('send_form').prepend(strip);
@@ -101,7 +100,6 @@ export function createPanel(handlers) {
     const feedback = el('div', 'cq-notice');
     feedback.setAttribute('role', 'status');
 
-    const updateSwipeAction = addSwipeAction(handlers.addSwipes);
     const footer = el('div', 'cq-footer');
     const options = button('cq-link', 'Queue options', 'sliders', 'Options');
     footer.append(setting, options);
@@ -174,7 +172,6 @@ export function createPanel(handlers) {
         strip.setAttribute('aria-label', message + ' · Open queue');
 
         pause.onclick = () => handlers.action(paused ? 'resume' : 'pause');
-        updateSwipeAction(!busy && !mine && !offline);
         renderList(view);
     }
 

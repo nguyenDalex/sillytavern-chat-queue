@@ -1,8 +1,9 @@
 import { button, el } from './dom.js';
+import { createSwipeAction } from './swipe-action.js';
 
 // Keep the stored total compatible with the original composer picker.
 const key = 'chat-queue.replies.v1';
-export function createQueueButton(submit, field) {
+export function createQueueButton({ submit, addSwipes }, field) {
     // SillyTavern sizes direct div children of rightSendForm as single icons.
     const group = el('span', 'cq-split');
     const add = button('cq-add', 'Queue message', 'layer-group', 'Queue');
@@ -15,12 +16,14 @@ export function createQueueButton(submit, field) {
     const menu = el('section', 'cq-options');
     menu.id = 'cq-options';
     menu.hidden = true;
-    menu.setAttribute('aria-label', 'Swipe options for new messages');
+    menu.setAttribute('aria-label', 'Extra swipe options');
     arrow.setAttribute('aria-controls', menu.id);
     arrow.setAttribute('aria-expanded', 'false');
     const choices = el('div', 'cq-options-grid');
     const note = el('div', 'cq-options-note');
-    menu.append(el('strong', '', 'Extra swipes'), note, choices);
+    note.setAttribute('aria-live', 'polite');
+    const saved = createSwipeAction(addSwipes, close);
+    menu.append(el('strong', '', 'Extra swipes'), note, choices, saved.footer);
     document.body.append(menu);
 
     let extra = 0;
@@ -36,9 +39,9 @@ export function createQueueButton(submit, field) {
         const description = extra ? extra + ' extra swipe' + (extra === 1 ? '' : 's') : 'No extra swipes';
         arrow.title = 'Swipe options · ' + description;
         arrow.setAttribute('aria-label', arrow.title);
-        note.textContent = extra
-            ? 'First response + ' + extra + ' = ' + (extra + 1) + ' choices'
-            : 'First response only';
+        note.textContent =
+            saved.update(extra) ??
+            (extra ? 'First response + ' + extra + ' = ' + (extra + 1) + ' choices' : 'First response only');
         Array.from(choices.children).forEach((item, index) =>
             item.setAttribute('aria-pressed', String(index === extra))
         );
@@ -49,12 +52,19 @@ export function createQueueButton(submit, field) {
         const rect = group.getBoundingClientRect();
         const viewport = window.visualViewport;
         const top = viewport?.offsetTop ?? 0;
-        menu.style.maxHeight = Math.max(90, rect.top - top - 16) + 'px';
-        menu.style.left =
-            Math.max(8, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8)) + 'px';
-        menu.style.top = Math.max(top + 8, rect.top - menu.offsetHeight - 8) + 'px';
+        const left = viewport?.offsetLeft ?? 0;
+        const right = left + (viewport?.width ?? window.innerWidth);
+        const bottom = top + (viewport?.height ?? window.innerHeight);
+        const above = rect.top - top - 16;
+        const below = bottom - rect.bottom - 16;
+        const up = above >= below || above >= menu.scrollHeight + 2;
+        menu.style.maxWidth = Math.max(0, right - left - 16) + 'px';
+        menu.style.maxHeight = Math.max(0, up ? above : below) + 'px';
+        menu.style.left = Math.max(left + 8, Math.min(rect.right, right - 8) - menu.offsetWidth) + 'px';
+        menu.style.top = (up ? rect.top - menu.offsetHeight - 8 : rect.bottom + 8) + 'px';
     }
     function close() {
+        saved.reset();
         menu.hidden = true;
         arrow.setAttribute('aria-expanded', 'false');
     }
@@ -73,22 +83,29 @@ export function createQueueButton(submit, field) {
                 /* Session only */
             }
             update();
-            close();
-            field.focus({ preventScroll: true });
+            if (saved.footer.hidden) {
+                close();
+                field.focus({ preventScroll: true });
+            } else {
+                position();
+            }
         };
         choices.append(option);
     }
     update();
     arrow.onclick = () => {
         if (!menu.hidden) return close();
+        saved.open();
+        update();
         menu.hidden = false;
+        menu.scrollTop = 0;
         arrow.setAttribute('aria-expanded', 'true');
         position();
         choices.children[extra].focus({ preventScroll: true });
     };
     add.onclick = () => {
         close();
-        submit();
+        submit({ fromButton: true });
     };
     document.addEventListener(
         'pointerdown',
@@ -98,15 +115,25 @@ export function createQueueButton(submit, field) {
         true
     );
     document.addEventListener('focusin', (event) => {
-        if (!menu.hidden && event.target !== arrow && !menu.contains(event.target)) close();
+        // SillyTavern may refocus the composer after loading a chat. Real taps
+        // outside the menu already dismiss it on pointerdown.
+        if (!menu.hidden && event.target !== arrow && event.target !== field && !menu.contains(event.target))
+            close();
     });
+    field.addEventListener('input', () => {
+        if (!menu.hidden) close();
+    });
+    function dismissOnEscape(event) {
+        if (menu.hidden || event.key !== 'Escape') return;
+        event.stopPropagation();
+        event.preventDefault();
+        close();
+        arrow.focus();
+    }
+    field.addEventListener('keydown', dismissOnEscape);
     menu.addEventListener('keydown', (event) => {
         event.stopPropagation();
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-            arrow.focus();
-        }
+        dismissOnEscape(event);
     });
     window.addEventListener('resize', position);
     window.visualViewport?.addEventListener('resize', position);
@@ -118,7 +145,7 @@ export function createQueueButton(submit, field) {
         render(visible, disabled) {
             group.hidden = !visible;
             arrow.disabled = add.disabled = disabled;
-            if (!visible || disabled) close();
+            if (!menu.hidden && (!visible || disabled || saved.changed())) close();
         },
     };
 }

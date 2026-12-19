@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Use the arrow beside Queue for new messages, saved messages and existing replies on desktop and mobile. The separate wand action has been removed.
 - Queue a character reply and up to nine extra swipes when your own saved message is last. The original message and unsent draft stay intact.
 - Use the same keyboard and touch-friendly dropdowns for installation, generation order, extra swipes and retention settings.
 

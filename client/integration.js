@@ -41,7 +41,7 @@ export function swipeTarget() {
         !last.mes?.trim()
     )
         return null;
-    return { kind: last.is_user ? 'reply' : 'swipe', last, choices: last.swipes?.length || 1, label: c.name2 };
+    return { kind: last.is_user ? 'reply' : 'swipe', last, choices: last.swipes?.length || 1 };
 }
 const occupied = () => ST.isGenerating() || ST.isChatSaving || !!document.querySelector('#chat .edit_textarea');
 const edited = () => occupied() || hasPendingFileAttachment();

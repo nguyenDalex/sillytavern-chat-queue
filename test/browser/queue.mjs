@@ -107,11 +107,31 @@ async function select(page, [name, chat]) {
     await page.locator('#cq-add:enabled').waitFor();
 }
 
+async function checkSwipeMenu(page, name) {
+    const menu = page.locator('#cq-options');
+    await menu.getByRole('button', { name, exact: true }).waitFor();
+    assert.equal(await menu.getByRole('button').count(), 11);
+    assert.ok(
+        await menu.evaluate((el) => {
+            const bounds = el.getBoundingClientRect();
+            return (
+                bounds.left >= 0 &&
+                bounds.right <= innerWidth &&
+                bounds.top >= 0 &&
+                bounds.bottom <= innerHeight &&
+                el.scrollWidth <= el.clientWidth &&
+                [...el.querySelectorAll('button')].every((b) => b.offsetHeight >= 44 && b.offsetWidth >= 44)
+            );
+        })
+    );
+}
+
 async function choose(page, item, count, touch = false) {
     const field = page.locator('#send_textarea');
     await field.fill(item[3]);
     const click = touch ? 'tap' : 'click';
     await page.locator('.cq-arrow')[click]();
+    assert.equal(await page.locator('#cq-options .cq-swipe-footer').isVisible(), false);
     if (!touch) await capture(page, 'options', { clip: { x: 300, y: 540, width: 600, height: 260 } });
     await page.locator('.cq-choice').nth(count)[click]();
     if (!touch) {
@@ -397,12 +417,16 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.locator('#cq-badge').click();
     assert.equal(await reopened.locator('#cq-menu').getByText('Add swipes').count(), 0);
     await reopened.getByRole('button', { name: 'Close queue' }).click();
-    await reopened.locator('#extensionsMenuButton').click();
-    await reopened.locator('#cq-wand-swipes').click();
-    await reopened.getByRole('button', { name: 'Add swipes' }).waitFor();
-    await checkControls(reopened.getByRole('dialog', { name: 'Queue swipes for last reply' }));
-    await capture(reopened.getByRole('dialog', { name: 'Queue swipes for last reply' }), 'last-reply');
-    await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(await reopened.locator('#cq-wand-swipes').count(), 0);
+    await reopened.locator('.cq-arrow').click();
+    await reopened.locator('.cq-choice').nth(2).click();
+    const swipeMenu = reopened.locator('#cq-options');
+    await swipeMenu.getByRole('button', { name: 'Add swipes to last reply' }).waitFor();
+    await swipeMenu.getByText('4 saved + 2 = 6 choices').waitFor();
+    await capture(swipeMenu, 'last-reply');
+    await reopened.keyboard.press('Escape');
+    assert.equal(await swipeMenu.isVisible(), false);
+    assert.ok(await reopened.locator('.cq-arrow').evaluate((el) => el === document.activeElement));
     await reopened.locator('#cq-badge').click();
     await diagnostics(reopened, 'click');
     const clear = reopened.getByRole('button', { name: 'Clear data now', exact: true });
@@ -489,8 +513,19 @@ test(
         assert.equal(await arrow.getAttribute('aria-expanded'), 'false');
         assert.ok(await arrow.evaluate((el) => el === document.activeElement));
         await page.locator('.cq-strip.cq-held').waitFor();
-        await page.locator('#extensionsMenuButton').click();
-        await page.locator('#cq-wand-swipes').click();
+        await field.fill('Keep this draft');
+        await page.locator('.cq-arrow').click();
+        const append = page.getByRole('button', { name: 'Add swipes to last reply' });
+        assert.ok(await append.isDisabled());
+        await page.locator('.cq-choice').nth(2).click();
+        assert.equal(site.calls.length, 1);
+        await append.click();
+        assert.equal(await field.inputValue(), 'Keep this draft');
+        await page.locator('.cq-strip').filter({ hasText: 'Swipes queued' }).waitFor();
+        await field.press('Enter');
+        assert.equal(await field.inputValue(), 'Keep this draft');
+        await page.getByText(/One pending job per chat/).waitFor();
+        await page.getByRole('button', { name: 'Adjust swipes' }).click();
         const count = page.getByRole('combobox', { name: 'Extra swipes' });
         await count.press('End');
         const last = page.getByRole('option', { name: '10 extra swipes' });
@@ -503,22 +538,19 @@ test(
         );
         await count.press('Tab');
         assert.equal(await count.getAttribute('aria-expanded'), 'false');
-        assert.equal(await count.getAttribute('value'), '3');
-        await pickOption(count, '2');
-        await page.getByRole('button', { name: 'Add swipes' }).click();
-        await page.locator('.cq-strip').filter({ hasText: 'Swipes queued' }).waitFor();
-        await field.fill('Keep this draft');
-        await field.press('Enter');
-        assert.equal(await field.inputValue(), 'Keep this draft');
-        await page.getByText(/One pending job per chat/).waitFor();
+        assert.equal(await count.getAttribute('value'), '2');
+        await page.getByRole('button', { name: 'Cancel', exact: true }).click();
         await page.getByRole('button', { name: 'Close queue' }).click();
         await field.fill('');
         for (const item of examples.slice(1)) {
             await select(page, item);
             await page.locator('.cq-strip').filter({ hasText: 'Queue now' }).waitFor();
             await field.fill(item[3]);
-            if (item === examples[1]) await field.press('Enter');
-            else await page.locator('#cq-add').click();
+            if (item === examples[1]) {
+                await page.locator('.cq-arrow').click();
+                await page.locator('.cq-choice').first().click();
+                await field.press('Enter');
+            } else await page.locator('#cq-add').click();
             await page.locator('.cq-strip').filter({ hasText: 'Message queued' }).waitFor();
             assert.equal(await field.inputValue(), '');
         }
@@ -822,11 +854,20 @@ test(
         await pickOption(page.getByRole('combobox', { name: 'Generation order' }), '1');
         await page.getByRole('button', { name: 'Save options' }).tap();
         await page.getByRole('button', { name: 'Close queue' }).tap();
-        await page.locator('#extensionsMenuButton').tap();
-        await page.locator('#cq-wand-swipes').tap();
-        await pickOption(page.getByRole('combobox', { name: 'Extra swipes' }), '2');
-        await page.getByRole('button', { name: 'Add swipes' }).tap();
+        await page.setViewportSize({ width: 320, height: 640 });
+        await field.fill('Keep this mobile draft');
+        await page.locator('.cq-arrow').tap();
+        await page.locator('.cq-choice').nth(2).tap();
+        await checkSwipeMenu(page, 'Add swipes to last reply');
+        await capture(page, 'swipe-mobile');
+        await field.tap();
+        assert.equal(await page.locator('#cq-options').isVisible(), false);
+        await page.locator('.cq-arrow').tap();
+        assert.equal(await page.locator('.cq-choice[aria-pressed=true]').innerText(), '2');
+        await page.getByRole('button', { name: 'Add swipes to last reply' }).tap();
         await page.locator('#chat .swipes-counter').filter({ hasText: '1/3' }).waitFor();
+        assert.equal(await field.inputValue(), 'Keep this mobile draft');
+        await page.setViewportSize({ width: 390, height: 844 });
         await page.locator('#cq-badge').tap();
         await page.getByText('Your queue is empty').waitFor();
         await diagnostics(page, 'tap');
@@ -1015,12 +1056,12 @@ test(
         await page.getByRole('button', { name: 'Pause queue' }).click();
         await page.getByRole('button', { name: 'Resume queue' }).waitFor();
         await page.getByRole('button', { name: 'Close queue' }).click();
-        await page.locator('#extensionsMenuButton').click();
-        await page.locator('#cq-wand-swipes').filter({ hasText: 'Queue reply and swipes' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Queue reply and swipes' });
-        await pickOption(dialog.getByRole('combobox'), '3');
-        await capture(dialog, 'last-user');
-        await dialog.getByRole('button', { name: 'Queue reply', exact: true }).click();
+        await page.locator('.cq-arrow').click();
+        await page.locator('.cq-choice').nth(2).click();
+        const menu = page.locator('#cq-options');
+        await menu.getByText('First response + 2 = 3 choices').waitFor();
+        await capture(menu, 'last-user');
+        await menu.getByRole('button', { name: 'Queue reply to last message' }).click();
         await page.locator('.cq-strip').filter({ hasText: 'Reply queued' }).waitFor();
         assert.equal(await field.inputValue(), draft);
         assert.deepEqual(site.rows(examples[0]), before);
@@ -1050,7 +1091,15 @@ test(
         await mobile.locator('#send_textarea').fill('');
         await mobile.locator('.cq-arrow').tap();
         await mobile.locator('.cq-choice').nth(1).tap();
-        await mobile.getByRole('button', { name: 'Queue reply to last saved message' }).tap();
+        // SillyTavern can refocus the composer after a chat switch.
+        await mobile.locator('#send_textarea').evaluate((field) => field.focus());
+        await checkSwipeMenu(mobile, 'Queue reply to last message');
+        await mobile.setViewportSize({ width: 568, height: 320 });
+        await mobile.waitForFunction(
+            () => document.querySelector('#cq-options').getBoundingClientRect().bottom <= innerHeight
+        );
+        await checkSwipeMenu(mobile, 'Queue reply to last message');
+        await mobile.getByRole('button', { name: 'Queue reply to last message' }).tap();
         await mobile.locator('#chat .mes.last_mes .swipes-counter').filter({ hasText: '1/2' }).waitFor();
         const second = site.rows(examples[1]);
         assert.equal(second.length, 4);

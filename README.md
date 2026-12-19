@@ -28,8 +28,8 @@ Queue messages across character chats, close your browser and come back to saved
 | --- | --- |
 | Queue a new message | Press **Enter** or choose **Queue**. Each job remembers the selected model and saved connection. **Shift+Enter** adds a line. |
 | Queue extra swipes | Open the [arrow beside Queue](docs/extra.png) and choose 0–9 extra swipes. **Queue +3** gives you the first response and three alternatives in one turn. |
-| Get a reply to your last saved message | With the composer empty, pick 0–9 extra swipes from the Queue arrow and click **Queue**. To keep an unsent draft, use **wand → [Queue reply and swipes](docs/last-user.png)**. |
-| Add swipes to a saved reply | Open the **wand** beside the composer and select [Queue swipes for last reply](docs/last-reply.png). Choose 1–10 extra swipes. The current selection stays in place. |
+| Get a reply to your last saved message | Open the Queue arrow, choose 0–9 extra swipes and tap [Queue reply to last message](docs/last-user.png). Your draft stays in the composer. |
+| Add swipes to a saved reply | Open the Queue arrow, choose 1–9 and tap [Add swipes to last reply](docs/last-reply.png). Your draft and selected swipe stay in place. |
 | Adjust swipes | Select the stacked layers on a waiting or running item. Choose the total extra swipes for this job. |
 | Prioritize a chat | Choose **Generate next** (⇈) to move it ahead of the remaining generations. |
 | Read replies sooner | Choose **Options → First replies first** to save a reply for each chat before generating extra swipes in rounds. |
