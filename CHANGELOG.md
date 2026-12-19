@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.11.0
 
-- Use the arrow beside Queue for new messages, saved messages and existing replies on desktop and mobile. The separate wand action has been removed.
+- Open the arrow beside Queue to choose extra swipes on desktop or mobile. The menu now shows the action for the last saved message in place of the separate wand action.
 - Queue a character reply and up to nine extra swipes when your own saved message is last. The original message and unsent draft stay intact.
-- Use the same keyboard and touch-friendly dropdowns for installation, generation order, extra swipes and retention settings.
+- Use the same keyboard and touch controls in dropdowns for installation, generation order, extra swipes and retention settings.
 
 ## 1.10.3
 

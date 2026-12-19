@@ -1,14 +1,27 @@
 # SillyTavern Chat Queue
 
-Queue messages across character chats, close your browser and come back to saved replies. SillyTavern generates one response at a time and saves it in the original chat, including any extra swipes you requested.
+Queue messages across character chats, close your browser and come back to saved replies. Chat Queue generates one response at a time and saves each reply and its swipes in the original SillyTavern chat.
 
 **Keep SillyTavern, your local model server and the host computer running.** Once the queue accepts a message, you can close every browser tab.
 
-[Install](#install) · [Privacy](#where-your-chats-go) · [Requirements](#requirements) · [User guide](docs/usage.md) · [Troubleshooting](docs/usage.md#queue-diagnostics) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Update](#update-or-remove) · [Using the queue](#using-the-queue) · [Privacy](#where-your-chats-go) · [Requirements](#requirements) · [User guide](docs/usage.md) · [Troubleshooting](docs/usage.md#queue-diagnostics) · [Changelog](CHANGELOG.md)
 
-![Choose three extra swipes, queue three chats, close the browser and return to four choices in the first chat](docs/demo.gif)
+![Queue three chats, close the browser, browse saved replies and use the Queue arrow to request more swipes](docs/demo.gif)
 
 [Desktop queue](docs/queue.png) · [Mobile queue](docs/mobile.png) · [Paused queue](docs/paused.png) · [History](docs/history.png) · [Clear history tooltip](docs/mobile-info.png)
+
+## Extra swipes in 1.11.0
+
+Open the arrow beside **Queue** on [desktop](docs/extra.png) or [mobile](docs/swipe-mobile.png). Choose a number, then use the button below it to work with the last saved message. This replaces the wand action.
+
+| Your message is last | The character’s reply is last |
+| --- | --- |
+| ![Queue a reply with two extra swipes](docs/last-user.png) | ![Add two swipes to four saved choices](docs/last-reply.png) |
+| **Queue reply to last message** uses your saved message once. Choose **0** for just the first reply. | **Add swipes to last reply** adds choices and keeps the current swipe selected. |
+
+Both actions leave your draft untouched. To send the draft instead, use the main **Queue** button. This browser remembers the same count for new messages and both actions.
+
+**Upgrading?** [Update both components](#update-or-remove) and restart SillyTavern. In [Options → Diagnostics](docs/diagnostics.png), check that **Extension** and **Server plugin** both show **1.11.0**.
 
 ## Where your chats go
 
@@ -28,15 +41,14 @@ Queue messages across character chats, close your browser and come back to saved
 | --- | --- |
 | Queue a new message | Press **Enter** or choose **Queue**. Each job remembers the selected model and saved connection. **Shift+Enter** adds a line. |
 | Queue extra swipes | Open the [arrow beside Queue](docs/extra.png) and choose 0–9 extra swipes. **Queue +3** gives you the first response and three alternatives in one turn. |
-| Get a reply to your last saved message | Open the Queue arrow, choose 0–9 extra swipes and tap [Queue reply to last message](docs/last-user.png). Your draft stays in the composer. |
-| Add swipes to a saved reply | Open the Queue arrow, choose 1–9 and tap [Add swipes to last reply](docs/last-reply.png). Your draft and selected swipe stay in place. |
-| Adjust swipes | Select the stacked layers on a waiting or running item. Choose the total extra swipes for this job. |
+| Use the last saved message | In the [Extra swipes menu](docs/usage.md#adding-swipes), choose 0–9 for an unanswered message or 1–9 to add choices to an existing reply. Tap the action below the numbers. |
+| Adjust swipes | Select the stacked layers on a waiting or running item. Set the total for this job, up to 10 when adding swipes to an existing reply. |
 | Prioritize a chat | Choose **Generate next** (⇈) to move it ahead of the remaining generations. |
-| Read replies sooner | Choose **Options → First replies first** to save a reply for each chat before generating extra swipes in rounds. |
+| Read replies sooner | Choose **Options → General → First replies first** to save a reply for each chat before generating extra swipes in rounds. |
 | Check progress | Open the **numbered circle** to see pending jobs, [time remaining and the estimated finish time](docs/usage.md#time-estimates). Select a row to open its chat. |
 | Start a batch later | Choose **Pause**, then queue messages in different chats. Choose **Resume** to start now or use the [arrow beside Resume](docs/schedule.png) to schedule a start. You can [edit or reorder](docs/usage.md#editing-and-reordering) waiting messages. |
 
-Open **Options** at the bottom of the queue to choose the generation order or enable retries for temporary connection failures. **Complete each chat** is the default.
+Open **Options → General** to choose the [generation order](docs/queue-options.png) or enable retries for temporary connection failures. You can use the new [dropdowns](docs/select-mobile.png) by touch or keyboard. **Complete each chat** is the default.
 
 [Scheduled starts](docs/usage.md#schedule) work with the browser closed. After a server restart, reopen SillyTavern once to reconnect.
 
@@ -77,7 +89,7 @@ https://github.com/nguyenDalex/sillytavern-chat-queue
 
 Choose **Install just for me** or **Install for all users**. The manager downloads both sets of files and opens **Set up Chat Queue**. Select your method under **Installation type**. The server owner completes the plugin installation. Reopen the guide from the **!** circle or **Options → Diagnostics → Setup guide**.
 
-**No Extension Manager?** Use [Manual setup](#manual-setup) with GitHub’s [Source code (zip) for 1.10.3](https://github.com/nguyenDalex/sillytavern-chat-queue/archive/refs/tags/v1.10.3.zip). If you already have Chat Queue, see [Update or remove](#update-or-remove) to avoid duplicate copies.
+**No Extension Manager?** Use [Manual setup](#manual-setup) with GitHub’s [Source code (zip) for 1.11.0](https://github.com/nguyenDalex/sillytavern-chat-queue/archive/refs/tags/v1.11.0.zip). If you already have Chat Queue, see [Update or remove](#update-or-remove) to avoid duplicate copies.
 
 Before installing, finish any queued work, back up your chats and review the [server plugin](server/). [Server plugins](https://docs.sillytavern.app/for-contributors/server-plugins/) run with SillyTavern’s file access. Enabling them affects all plugins in the folder. [Resolve conflicts with BackgroundGen or duplicate copies](docs/usage.md#installation-conflicts).
 
@@ -170,7 +182,7 @@ Choose **Manual (no terminal)**. Use a file manager on the server or your hostin
 
 The default profile is `default-user`. On a shared server, the owner should use their own trusted checkout or the matching release archive.
 
-**Using the ZIP instead?** Open [release 1.10.3](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/tag/v1.10.3), select **Source code (zip)** and extract it. Open `sillytavern-chat-queue-1.10.3/`. GitHub includes both `client/` and `server/` in this archive.
+**Using the ZIP instead?** Open [release 1.11.0](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/tag/v1.11.0), select **Source code (zip)** and extract it. Open `sillytavern-chat-queue-1.11.0/`. GitHub includes both `client/` and `server/` in this archive.
 
 **2. Copy the files.** Create `plugins/ChatQueue/` and copy the **contents** of `server/` into it. If Extension Manager already installed the browser extension, skip the client copy. For a standalone ZIP install, copy the **contents** of `client/` into `public/scripts/extensions/third-party/ChatQueue/` or your Docker host’s `extensions/ChatQueue/`.
 
@@ -181,7 +193,7 @@ plugins/ChatQueue/index.mjs
 public/scripts/extensions/third-party/ChatQueue/manifest.json   (standalone client)
 ```
 
-**3. Enable and restart.** Back up the active `config.yaml` (usually `config/config.yaml` on Docker). Review every plugin in `plugins/` first. Change the existing `enableServerPlugins: false` line to `enableServerPlugins: true` if needed, keep `backups.chat.checkIntegrity` enabled and save the file. Restart SillyTavern or the container from your control panel. Leave the guide open for verification or refresh and check **Options → Diagnostics**. Both versions should read **1.10.3**.
+**3. Enable and restart.** Back up the active `config.yaml` (usually `config/config.yaml` on Docker). Review every plugin in `plugins/` first. Change the existing `enableServerPlugins: false` line to `enableServerPlugins: true` if needed, keep `backups.chat.checkIntegrity` enabled and save the file. Restart SillyTavern or the container from your control panel. Leave the guide open for verification or refresh and check **Options → Diagnostics**. Both versions should read **1.11.0**.
 
 [View the manual setup guide](docs/manual-setup.png)
 
@@ -233,7 +245,7 @@ docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-
 docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --rollback
 ```
 
-For 1.10.3 guided installs, rollback reads `config/.chat-queue-backups/`. Before the first guided change, older in-container records remain under `/home/node/app/backups/chat-queue/` if that directory survived container replacement. For installs made with the old host command, run that original command on the host with the appropriate option.
+For guided installs from 1.10.3 onward, rollback reads `config/.chat-queue-backups/`. Before the first guided change, older in-container records remain under `/home/node/app/backups/chat-queue/` if that directory survived container replacement. For installs made with the old host command, run that original command on the host with the appropriate option.
 
 **Standard** — Run from your SillyTavern folder.
 
