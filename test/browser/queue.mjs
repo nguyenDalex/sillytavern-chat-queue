@@ -507,6 +507,7 @@ test(
         assert.equal(await arrow.count(), 0);
         await page.getByRole('button', { name: 'Pause queue' }).click();
         await arrow.click();
+        await field.evaluate((el) => el.focus());
         await page.keyboard.press('ArrowDown');
         assert.equal(await page.locator(':focus').innerText(), 'In 1 hour');
         await page.keyboard.press('Escape');
