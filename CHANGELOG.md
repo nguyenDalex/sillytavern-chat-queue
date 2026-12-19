@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.12.0
 
 - Queue Chat Completion requests to saved private IPv4 addresses and single Docker service names. Check the destination for every request and block redirects on these connections.
 - Explain invalid URLs, DNS failures, blocked addresses, redirects and proxy settings separately in Diagnostics.
+- Keep the Schedule menu open and preserve keyboard navigation when SillyTavern refocuses the composer after loading a chat.
 
 ## 1.11.0
 

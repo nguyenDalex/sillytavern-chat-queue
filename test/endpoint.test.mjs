@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { endpoint, resolveEndpoint } from '../server/endpoint.mjs';
 import { capture, generate } from '../server/model.mjs';
 import { withEndpoint } from '../server/relay.mjs';
-import { checks, reportText } from '../client/report.js';
+import { checks, clientVersion, reportText } from '../client/report.js';
 
 const base = 'http://192.168.1.50:5001/v1';
 const service = 'http://koboldcpp:5001/v1';
@@ -116,7 +116,7 @@ test('outbound proxy settings block the new destinations and diagnostics omit ad
     globalThis.COMMAND_LINE_ARGS = { requestProxyEnabled: true };
     for (const url of [base, service]) await assert.rejects(resolveEndpoint(url), { code: 'proxy' });
     for (const model of ['endpoint', 'nonprivate', 'unresolved', 'redirect', 'proxy']) {
-        const rows = checks({ pluginVersion: '1.11.0', model, url: base });
+        const rows = checks({ pluginVersion: clientVersion, model, url: base });
         assert.ok(rows.at(-1).hint);
         assert.doesNotMatch(reportText(rows), /192\.168|koboldcpp|5001/);
     }
