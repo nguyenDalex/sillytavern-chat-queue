@@ -513,8 +513,11 @@ test(
         assert.equal(await page.locator(':focus').innerText(), 'In 1 hour');
         await page.keyboard.press('Escape');
         assert.equal(await arrow.getAttribute('aria-expanded'), 'false');
+        await field.evaluate((el) => el.focus());
         assert.ok(await arrow.evaluate((el) => el === document.activeElement));
         await page.locator('.cq-strip.cq-held').waitFor();
+        await field.click();
+        assert.ok(await field.evaluate((el) => el === document.activeElement));
         await field.fill('Keep this draft');
         await page.locator('.cq-arrow').click();
         const append = page.getByRole('button', { name: 'Add swipes to last reply' });

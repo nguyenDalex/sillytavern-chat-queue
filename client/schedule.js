@@ -124,14 +124,19 @@ export function createSchedule(pause, update) {
         items[(keys[e.key] + items.length) % items.length].focus();
     };
     function dismissOutside(e) {
-        // SillyTavern refocuses the composer shortly after a chat loads.
-        // Real taps there already dismiss the menu on pointerdown.
-        if (menu.hidden || arrow.contains(e.target) || menu.contains(e.target)) return;
-        if (e.type === 'focusin' && e.target.id === 'send_textarea' && menu.contains(e.relatedTarget)) {
+        // A delayed composer refocus after a chat reload can also land just
+        // after Escape restores focus to the arrow. A real tap on the composer
+        // hides the panel on pointerdown, before the focus change.
+        if (
+            e.type === 'focusin' &&
+            e.target.id === 'send_textarea' &&
+            (e.relatedTarget === arrow || menu.contains(e.relatedTarget)) &&
+            !e.relatedTarget.closest('[hidden]')
+        ) {
             e.relatedTarget.focus({ preventScroll: true });
             return;
         }
-        close();
+        if (!menu.hidden && !arrow.contains(e.target) && !menu.contains(e.target)) close();
     }
     document.addEventListener('pointerdown', dismissOutside, true);
     document.addEventListener('focusin', dismissOutside);
