@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0 (unreleased)
+
+- Queue native group chats alongside character chats. List, Natural, Pooled and Manual groups can finish a turn with the browser closed.
+- Show the current speaker and progress. Open the original group conversation from the queue or History.
+- Pass earlier replies to later speakers, skip muted members and keep finished replies across retries.
+- Verify the group, speaker list and saved chat before writing a turn. Preserve unsaved replies for review if the chat changes.
+
 ## 1.13.0
 
 - Keep waiting chats on the server during connection outages. Check the model list and resume by default with the browser closed. Other connections can continue.

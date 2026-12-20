@@ -1,55 +1,13 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { Problem, checkSpeakers, readChat, revisionFor } from './chat-files.mjs';
 
-export class Problem extends Error {
-    constructor(message, status = 409) {
-        super(message);
-        this.status = status;
-    }
-}
+export { Problem, readChat, nativeSaveBarrier } from './chat-files.mjs';
+
 const changed = () => new Problem('Chat changed. Review the queued turn before using it.');
-const hash = (value) => createHash('sha256').update(value).digest('hex');
-const part = (s) => typeof s === 'string' && s.trim() && !/[/\\\x00-\x1f]/.test(s) && !['.', '..'].includes(s);
-
-// The browser sends identifiers, never a filesystem path. Reject symlinks even
-// inside a user's own chat folder. Never create a missing or renamed chat.
-export function readChat(dirs, ref) {
-    if (!part(ref?.avatar) || !ref.avatar.endsWith('.png') || !part(ref.avatar.slice(0, -4)) || !part(ref.chat)) {
-        throw new Problem('Select an existing character chat.', 400);
-    }
-    const card = ref.avatar.slice(0, -4);
-    const folder = path.join(dirs.chats, card);
-    const file = path.join(folder, ref.chat + '.jsonl');
-    let raw, rows;
-    try {
-        if (
-            !fs.lstatSync(folder).isDirectory() ||
-            !fs.lstatSync(file).isFile() ||
-            !fs.lstatSync(path.join(dirs.characters, ref.avatar)).isFile()
-        )
-            throw new Error();
-        raw = fs.readFileSync(file, 'utf8');
-    } catch {
-        throw new Problem('The original chat or character is unavailable.', 404);
-    }
-    try {
-        rows = raw
-            .replace(/^\uFEFF/, '')
-            .trimEnd()
-            .split(/\r?\n/)
-            .map((line) => JSON.parse(line));
-        if (!rows[0]?.chat_metadata?.integrity || rows.slice(1).some((m) => typeof m?.mes !== 'string'))
-            throw new Error();
-    } catch {
-        throw new Problem('Could not verify the chat. Save it in SillyTavern first.');
-    }
-    return { file, card, rows, revision: hash(raw) };
-}
 
 // SillyTavern initializes swipe zero in memory when it renders messages
 // that never had an alternate reply. The original file stays byte-for-byte guarded.
-export function matchesHistory(messages, history) {
+export function matchesHistory(messages, history, group = false) {
     return (
         Array.isArray(history) &&
         messages.length === history.length &&
@@ -57,11 +15,12 @@ export function matchesHistory(messages, history) {
             const row = history[i];
             return (
                 Array.isArray(row) &&
-                row.length === 4 &&
+                row.length === (group ? 5 : 4) &&
                 row[0] === m.is_user &&
                 row[1] === m.name &&
                 row[2] === m.mes &&
-                (row[3] ?? 0) === (m.swipe_id ?? 0)
+                (row[3] ?? 0) === (m.swipe_id ?? 0) &&
+                (!group || row[4] === (m.original_avatar ?? null))
             );
         })
     );
@@ -70,16 +29,27 @@ export function matchesHistory(messages, history) {
 export function anchor(dirs, ref, view) {
     const chat = readChat(dirs, ref);
     const [head, ...messages] = chat.rows;
-    if (head.chat_metadata.integrity !== view?.integrity) {
+    // SillyTavern writes a new group's greeting before it installs the
+    // in-memory integrity ID. Still require a full history match below.
+    const freshGroup = chat.group && head.chat_metadata.integrity == null;
+    if (!view?.integrity || (!freshGroup && head.chat_metadata.integrity !== view.integrity)) {
         throw new Problem('The open chat is out of date. Reopen it and try again.');
     }
-    if (!matchesHistory(messages, view.history))
+    if (!matchesHistory(messages, view.history, Boolean(chat.group)))
         throw new Problem('Chat messages differ from the saved version. Finish saving or reopen the chat.');
     return chat.revision;
 }
 
 export function checkTarget(dirs, job) {
     const chat = readChat(dirs, job);
+    if (chat.group) {
+        if (job.kind !== 'group' || job.incremental) throw changed();
+        if (job.expectedRevision === chat.revision && chat.rows.at(-1)?.extra?.chat_queue?.id === job.id)
+            return { ...chat, saved: true };
+        if (chat.revision !== job.revision || chat.rows.some((m) => hasJob(m, job.id))) throw changed();
+        checkSpeakers(dirs, chat.group, job.speakers);
+        return chat;
+    }
     // Each incremental write records its exact output digest before calling
     // SillyTavern. A crash after the rename can be verified without retaining
     // previous swipe text or accepting unrelated changes in the same chat.
@@ -141,7 +111,7 @@ export function hasJob(message, id) {
 
 export function canReloadSaved(rows, { id, integrity, kind }, view) {
     if (rows[0].chat_metadata.integrity === integrity) return false;
-    if (canReloadSwipes(rows, id, view)) return true;
+    if (kind !== 'group' && canReloadSwipes(rows, id, view)) return true;
     const generated = kind === 'swipe' ? swipeSlots(rows.at(-1), id).length : undefined;
     return canReload(rows, { id, integrity, kind, generated }, view);
 }
@@ -168,7 +138,31 @@ export function canReload(rows, job, view) {
         canReloadSwipes(rows, job.id, view)
     )
         return true;
-    if (!view || view.integrity !== job.integrity) return false;
+    if (!view) return false;
+    // Reopening a fresh group before the first save assigns another UUID.
+    // A different UUID is safe only for that exact pre-round view, verified
+    // below against every original message and each appended speaker.
+    const reopened =
+        job.kind === 'group' &&
+        job.freshGroupSize != null &&
+        job.freshGroupSize === view.history?.length &&
+        view.integrity;
+    if (view.integrity !== job.integrity && !reopened) return false;
+    if (job.kind === 'group') {
+        if (!Array.isArray(view.history)) return false;
+        const first = view.history.length + 1;
+        const round = rows.slice(first);
+        return (
+            round.length >= 2 &&
+            (job.generated == null || round.length === job.generated + 1) &&
+            round[0].is_user === true &&
+            round.every((m) => m.extra?.chat_queue?.id === job.id) &&
+            round
+                .slice(1)
+                .every((m, i) => m.is_user === false && m.original_avatar && m.extra.chat_queue.index === i) &&
+            matchesHistory(rows.slice(1, first), view.history, true)
+        );
+    }
     if (job.kind === 'swipe') {
         const last = rows.at(-1);
         const slots = swipeSlots(last, job.id);
@@ -272,7 +266,42 @@ function appendSwipes(message, job) {
     });
 }
 
+function userTurn(job) {
+    const user = {
+        name: job.user,
+        is_user: true,
+        is_system: false,
+        send_date: new Date(job.created).toISOString(),
+        mes: job.message,
+        extra: { chat_queue: { id: job.id }, isSmallSys: false },
+    };
+    if (job.persona) user.force_avatar = job.persona;
+    return user;
+}
+
+function groupReply(job, choice, index) {
+    const { name, avatar } = job.speakers[index];
+    const info = replyInfo(job, choice, index);
+    // Native group regeneration treats adjacent replies with the same
+    // gen_id as one round. Each speaker owns a separate message and swipe.
+    info.extra.gen_id = job.created;
+    return {
+        name,
+        is_user: false,
+        is_system: false,
+        original_avatar: avatar,
+        force_avatar: '/thumbnail?type=avatar&file=' + encodeURIComponent(avatar),
+        ...info,
+        mes: choice.reply,
+        swipe_id: 0,
+        swipes: [choice.reply],
+        swipe_info: [info],
+    };
+}
+
 export function turn(job) {
+    if (job.kind === 'group')
+        return [userTurn(job), ...job.alternatives.map((choice, index) => groupReply(job, choice, index))];
     const choices = job.replyCount ? job.alternatives : [job];
     const info = replyInfo(job, choices[0]);
     const response = {
@@ -285,51 +314,7 @@ export function turn(job) {
         swipes: choices.map((choice) => choice.reply),
         swipe_info: choices.map((choice) => replyInfo(job, choice)),
     };
-    if (job.kind === 'reply') return [response];
-    const user = {
-        name: job.user,
-        is_user: true,
-        is_system: false,
-        send_date: new Date(job.created).toISOString(),
-        mes: job.message,
-        extra: { chat_queue: { id: job.id }, isSmallSys: false },
-    };
-    if (job.persona) user.force_avatar = job.persona;
-    return [user, response];
-}
-
-// Native /save awaits a header read before writing. Track that promise even
-// if the client disconnects, so a save already in flight cannot race our commit.
-// Leave SillyTavern's own checks, error handling and explicit overwrite UI intact.
-export function nativeSaveBarrier(router) {
-    const route = router.stack.find((l) => l.route?.path === '/save' && l.route.methods.post)?.route;
-    const layer = route?.stack.at(-1);
-    if (!layer || layer.handle?.constructor.name !== 'AsyncFunction') {
-        throw new Error('Unsupported SillyTavern chat save handler. Queue disabled.');
-    }
-    const original = layer.handle;
-    const writing = new Set();
-    layer.handle = async function guardedSave(req, res, next) {
-        if (Array.isArray(req.body?.chat) && req.body.chat.some((m) => m?.extra?.cq_draft)) {
-            return res.status(409).json({ error: 'queue_draft' });
-        }
-        const saving = original.call(this, req, res, next);
-        writing.add(saving);
-        try {
-            return await saving;
-        } finally {
-            writing.delete(saving);
-        }
-    };
-    return {
-        async run(write) {
-            while (writing.size) await Promise.allSettled([...writing]);
-            return write();
-        },
-        detach() {
-            layer.handle = original;
-        },
-    };
+    return job.kind === 'reply' ? [response] : [userTurn(job), response];
 }
 
 // In 1.19.1 trySaveChat with skipIntegrityCheck=true writes synchronously and
@@ -337,8 +322,19 @@ export function nativeSaveBarrier(router) {
 // just its header, then rotate the integrity ID so old tabs fail native checks.
 // No await between the revision check and the atomic replacement.
 export async function saveTurn(dirs, job, nativeSave, barrier, checkpoint) {
-    const append = job.kind === 'swipe' || job.savedCount;
-    if (append) {
+    const group = job.kind === 'group';
+    const append = !group && (job.kind === 'swipe' || job.savedCount);
+    if (group) {
+        if (barrier.group === false) throw new Problem('Native group saves are unavailable.');
+        if (
+            !Array.isArray(job.alternatives) ||
+            !job.generated ||
+            job.alternatives.length !== job.generated ||
+            job.generated > job.speakers?.length ||
+            job.alternatives.some((choice) => !choice?.reply?.trim())
+        )
+            throw new Problem('Missing group reply text.');
+    } else if (append) {
         if (
             !job.alternatives?.length ||
             job.alternatives.length !== job.generated - (job.savedCount ?? 0) ||
@@ -354,9 +350,10 @@ export async function saveTurn(dirs, job, nativeSave, barrier, checkpoint) {
             metadata.tainted = true;
             if (append) appendSwipes(current.rows.at(-1), job);
             else current.rows.push(...turn(job));
-            if (job.incremental) {
-                job.expectedRevision = hash(current.rows.map((row) => JSON.stringify(row)).join('\n'));
-                checkpoint(job);
+            if (job.incremental || group) {
+                const raw = current.rows.map((row) => JSON.stringify(row)).join('\n');
+                job.expectedRevision = revisionFor(raw, current.group);
+                checkpoint?.(job);
             }
             await nativeSave(current.rows, current.file, true, job.owner, current.card, dirs.backups);
         }

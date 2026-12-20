@@ -21,12 +21,13 @@ Extension Manager loads `client/index.js` from the root manifest. Standalone ins
 | Task | Start here |
 | --- | --- |
 | Browser actions, polling and prompt capture | `client/index.js`, `client/integration.js`, `client/prompt.js` |
+| Group selection and speaker context | `client/groups.js`, `client/group-order.js`, `server/group.mjs` |
 | Controls, layout and input | `client/state.js`, `client/panel.js`, `client/list.js`, `client/dom.js`, `client/input.js` |
 | Installation | `client/setup.js`, `client/setup-plan.js`, `install.mjs`, `configure.mjs` |
 | Routes, scheduling and persistence | `server/index.mjs`, `server/queue.mjs`, `server/store.mjs`, `server/retention.mjs` |
 | Model requests and response parsing | `server/model.mjs`, `server/endpoint.mjs`, `server/relay.mjs`, `server/reply.mjs` |
 | Outages and recovery | `server/protection.mjs`, `server/failures.mjs`, `server/retry.mjs`, `client/recovery.js` |
-| Chat integrity and verified writes | `server/chat.mjs` |
+| Chat integrity and verified writes | `server/chat-files.mjs`, `server/chat.mjs` |
 
 Preserve the save sequence. Record the result in SQLite before writing the chat. On restart, recheck jobs in `saving` and move `running` jobs to `interrupted` for explicit retry. After the final verified save, remove message text. History retains metadata only when enabled.
 
@@ -42,7 +43,7 @@ test/browser/node_modules/.bin/playwright install chromium --only-shell
 ST_DIR="/path/to/clean/SillyTavern" npm run test:browser
 ```
 
-Tests run in a temporary copy with a fresh profile, fictional chats and a local model simulator. They cover installation, mobile input, swipes, scheduling, outage recovery and saves after Chromium exits.
+Tests run in a temporary copy with a fresh profile, fictional chats and a local model simulator. They cover installation, mobile input, swipes, all four group activation strategies, scheduling, outage recovery and saves after Chromium exits.
 
 For screenshots, set `CAPTURE_DIR` to an existing scratch directory. Captures use 2× density. Link to the full PNG or embed it at half its pixel width.
 

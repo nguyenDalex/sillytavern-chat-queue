@@ -4,11 +4,11 @@
     "author": "nguyenDalex",
     "license": "AGPL-3.0-only",
     "private": true,
-    "version": "1.13.0",
+    "version": "1.14.0",
     "type": "module",
     "scripts": {
         "test": "node --test test/*.test.mjs",
-        "test:browser": "node --test test/browser/queue.mjs"
+        "test:browser": "node --test test/browser/queue.mjs test/browser/groups.mjs"
     },
     "engines": {
         "node": ">=22.13"

@@ -140,12 +140,14 @@ export function createQueueButton({ submit, addSwipes }, field) {
     window.visualViewport?.addEventListener('scroll', position);
     return {
         add,
-        replyCount: () => extra + 1,
+        replyCount: () => (arrow.hidden ? 1 : extra + 1),
         close,
-        render(visible, disabled) {
+        render(visible, disabled, isGroup) {
             group.hidden = !visible;
-            arrow.disabled = add.disabled = disabled;
-            if (!menu.hidden && (!visible || disabled || saved.changed())) close();
+            add.disabled = disabled;
+            arrow.hidden = isGroup;
+            arrow.disabled = disabled || isGroup;
+            if (!menu.hidden && (!visible || arrow.disabled || saved.changed())) close();
         },
     };
 }

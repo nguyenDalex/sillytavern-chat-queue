@@ -78,14 +78,15 @@ export async function review(job) {
     if (job.error) dialog.append(el('p', 'cq-problem', recoveryNotice(job)));
     const done = actionButton('Close', { title: 'Close details' });
     done.onclick = () => dialog.close();
-    for (const [name, value] of [
+    for (const [name, value, copyLabel = name.toLowerCase()] of [
         ['Message', detail.message],
+        ...(detail.groupReplies ?? []).map(({ name, reply }) => [name, reply, 'reply from ' + name]),
         ['First response', detail.reply],
         ...(detail.swipes ?? []).map((reply, i) => ['Swipe ' + (i + 1), reply]),
     ]) {
         if (!value) continue;
         const line = el('div', 'cq-section', name);
-        const copy = actionButton('Copy', { title: 'Copy ' + name.toLowerCase(), glyph: 'copy' });
+        const copy = actionButton('Copy', { title: 'Copy ' + copyLabel, glyph: 'copy' });
         copy.onclick = async () => {
             try {
                 await navigator.clipboard.writeText(value);

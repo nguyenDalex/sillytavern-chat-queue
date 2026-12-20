@@ -11,7 +11,7 @@ Include affected versions, impact and steps using a disposable chat. Remove prom
 - Run one SillyTavern process per data directory. Keep `backups.chat.checkIntegrity` enabled. The plugin checks chat revisions, coordinates native saves and verifies the written result. Forced overwrites and external writes can bypass these checks.
 - Restrict access to SillyTavern, its API and the model. The worker keeps session headers in memory and calls SillyTavern over local HTTP.
 - Protect the data volume and backups. The local SQLite file contains plaintext prompts and unsaved replies. [Retention and cleanup](docs/usage.md#storage-and-access) do not erase external copies or guarantee forensic erasure.
-- Back up chats and test upgrades with disposable data. The plugin wraps the native save handler in memory. Check [compatibility](docs/usage.md#compatibility) before changing SillyTavern versions.
+- Back up chats and test upgrades with disposable data. The plugin wraps the native character and group save handlers in memory. Check [compatibility](docs/usage.md#compatibility) before changing SillyTavern versions.
 
 ## Model network access
 

@@ -7,25 +7,38 @@ import { context } from './integration.js';
 import { showSetup } from './setup.js';
 import { recoveryNotice, label, pending, preview, status } from './state.js';
 
+function avatar(job) {
+    if (job.kind === 'group') {
+        const photo = el('span', 'cq-photo cq-group-photo');
+        photo.append(icon('users'));
+        return photo;
+    }
+    const photo = el('img', 'cq-photo');
+    photo.alt = '';
+    photo.src = context().getThumbnailUrl('avatar', job.avatar);
+    return photo;
+}
+
 function createRow(job, waiting, handlers) {
     const item = el('div', 'cq-row cq-' + job.state);
     item.dataset.id = job.id;
     item.classList.toggle('cq-unread', Boolean(job.unread));
     const saved = job.state === 'completed';
-    const state = job.unread ? 'Unread reply' : job.editing ? 'Editing' : label[job.state];
-    const open = button('cq-open', 'Open ' + job.label + ' · ' + job.chat + ' · ' + state);
-    open.title = [job.chat, preview(job), job.model].join('\n');
-    const photo = el('img', 'cq-photo');
-    photo.alt = '';
-    photo.src = context().getThumbnailUrl('avatar', job.avatar);
+    const group = job.kind === 'group';
+    const unread = group && job.generated > 1 ? 'Unread replies' : 'Unread reply';
+    const state = job.unread ? unread : job.editing ? 'Editing' : label[job.state];
+    const location = (group ? 'group chat ' : '') + job.label + ' · ' + job.chat;
+    const summary = preview(job);
+    const open = button('cq-open', 'Open ' + location + ' · ' + state);
+    open.title = [group ? location : job.chat, summary, job.model].filter(Boolean).join('\n');
     const body = el('span', 'cq-body');
     const title = el('span', 'cq-title');
     title.append(el('b', '', job.label));
     if (!saved) title.append(el('span', 'cq-state', state));
     const name = job.chat.startsWith(job.label + ' - ') ? job.chat.slice(job.label.length + 3) : job.chat;
     body.append(title, el('span', 'cq-chat', name));
-    if (preview(job)) body.append(el('span', 'cq-preview', preview(job)));
-    open.append(photo, body);
+    if (summary) body.append(el('span', 'cq-preview', summary));
+    open.append(avatar(job), body);
     open.onclick = () => handlers.open(job);
     const controls = el('div', 'cq-controls');
     const meta = el('span', 'cq-meta', status(job));
@@ -51,7 +64,8 @@ function createRow(job, waiting, handlers) {
         controls.append(b);
         return b;
     }
-    if (['waiting', 'running'].includes(job.state) && !job.editing && (job.generated ?? 0) < 9)
+    const stop = group ? 'Stop and save finished replies' : 'Stop and save finished swipes';
+    if (!group && ['waiting', 'running'].includes(job.state) && !job.editing && (job.generated ?? 0) < 9)
         control('resize', 'Adjust swipes', 'layer-group', () => changeSwipes(job, handlers.update));
     if (job.state === 'waiting') {
         if (waiting > 1) {
@@ -62,7 +76,7 @@ function createRow(job, waiting, handlers) {
             controls.prepend(grip);
             controls.classList.add('cq-movable');
         }
-        if (!job.editing && job.kind !== 'swipe' && job.kind !== 'reply' && !job.generated)
+        if (!group && !job.editing && job.kind !== 'swipe' && job.kind !== 'reply' && !job.generated)
             control('edit', 'Edit queued message', 'pen', () => handlers.edit(job));
         if (!job.editing && (job.position > 1 || job.canPrioritize)) control('next', 'Generate next', 'angles-up');
         if (job.position > 1) control('up', 'Move up', 'arrow-up');
@@ -70,7 +84,7 @@ function createRow(job, waiting, handlers) {
         control(
             'cancel',
             job.generated
-                ? 'Stop and save finished swipes'
+                ? stop
                 : job.kind === 'swipe'
                   ? 'Cancel swipes'
                   : job.kind === 'reply'
@@ -79,8 +93,7 @@ function createRow(job, waiting, handlers) {
             'xmark'
         );
     }
-    if (job.state === 'running')
-        control('cancel', job.generated ? 'Stop and save finished swipes' : 'Stop generation', 'stop');
+    if (job.state === 'running') control('cancel', job.generated ? stop : 'Stop generation', 'stop');
     if (job.error || (job.state === 'cancelled' && job.preview))
         control('detail', 'View message and result', 'file-lines', () => handlers.review(job));
     if (job.error && (job.recovery !== 'blocked' || job.failure === 'chat'))
@@ -128,7 +141,7 @@ function emptyState(offline) {
             '',
             offline
                 ? 'Check the server plugin or finish setting up Chat Queue.'
-                : 'Type a message in a character chat and select Queue.'
+                : 'Type a message in a character or group chat and select Queue.'
         )
     );
     if (offline) {

@@ -18,7 +18,7 @@ export function estimateQueue(snapshot, times, now = Date.now()) {
         .filter((j) => ['waiting', 'running', 'saving'].includes(j.state))
         .map((job) => ({
             job,
-            remaining: (job.swipeCount ?? job.replyCount ?? 1) - (job.generated ?? 0),
+            remaining: (job.speakerCount ?? job.swipeCount ?? job.replyCount ?? 1) - (job.generated ?? 0),
             active: job.state === 'running',
             saving: job.state === 'saving',
             retryAt: job.retryAt,

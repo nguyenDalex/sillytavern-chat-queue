@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { groupPayload } from './group.mjs';
 import { Problem } from './chat.mjs';
 import { classify, recoveryKind } from './failures.mjs';
 import { changeHold, checkConnection, handleFailure } from './protection.mjs';
@@ -8,7 +9,7 @@ import { isHistory } from './retention.mjs';
 import { HISTORY_LIMIT, JobStore } from './store.mjs';
 import { estimateQueue } from './estimates.mjs';
 
-const total = (job) => job.swipeCount ?? job.replyCount ?? 1;
+const total = (job) => job.speakerCount ?? job.swipeCount ?? job.replyCount ?? 1;
 const ACTIVE_LIMIT = 20;
 const UNRESOLVED_LIMIT = 40;
 const EDIT_LEASE_MS = 90_000;
@@ -87,7 +88,13 @@ export class Queue {
         // A retry reuses its existing unresolved slot.
         const other = this.store.list(job.owner).jobs.filter((item) => item.id !== job.id && !isHistory(item));
         const active = other.filter(isActive);
-        if (active.some((item) => item.chat === job.chat && item.avatar === job.avatar)) {
+        if (
+            active.some(
+                (item) =>
+                    item.chat === job.chat &&
+                    (item.avatar === job.avatar || (item.kind === 'group' && job.kind === 'group'))
+            )
+        ) {
             throw new Problem('This chat already has a queued message.');
         }
         if (active.length >= ACTIVE_LIMIT)
@@ -112,6 +119,10 @@ export class Queue {
         }
         this.checkSpace(job);
         const target = this.services.check(job);
+        // A fresh group's first header has no integrity value yet. Another
+        // tab will assign its own until SillyTavern or this queue saves it.
+        if (job.kind === 'group' && target?.rows && !target.rows[0].chat_metadata.integrity)
+            job = { ...job, freshGroupSize: target.rows.length - 1 };
         const seedOffset = job.kind === 'swipe' ? target?.rows?.at(-1)?.swipes?.length || 1 : undefined;
         this.store.record({ ...job, seedOffset, state: 'waiting', created: Date.now() });
         if (job.kind !== 'swipe' && this.store.options(job.owner).rounds)
@@ -142,7 +153,7 @@ export class Queue {
     // only delay generation for the duration of one lease.
     edit(owner, { id, action, token, message }) {
         const job = this.get(owner, id);
-        if (job.state !== 'waiting' || job.kind === 'swipe' || job.kind === 'reply' || job.generated)
+        if (job.state !== 'waiting' || job.kind || job.generated)
             throw new Problem('Only waiting messages can be edited.');
         let editor = this.editors.get(id);
         if (action === 'begin') {
@@ -226,6 +237,7 @@ export class Queue {
     }
 
     resize(job, count, previous) {
+        if (job.kind === 'group') throw new Problem('Group turns do not support swipes.');
         if (!['running', 'waiting'].includes(job.state) || this.editors.has(job.id) || previous !== total(job))
             throw new Problem('The queue changed. Reopen swipe settings.');
         if (!Number.isInteger(count) || count < 1 || count > 10 || count <= (job.generated ?? 0))
@@ -421,7 +433,13 @@ export class Queue {
 
     readyToSave(job) {
         const more = job.incremental && job.generated < total(job);
-        return { ...job, state: 'saving', nextIntegrity: randomUUID(), payload: more ? job.payload : null };
+        return {
+            ...job,
+            state: 'saving',
+            nextIntegrity: randomUUID(),
+            groupPayloads: undefined,
+            payload: more ? job.payload : null,
+        };
     }
 
     async generateReply(job, current) {
@@ -443,7 +461,7 @@ export class Queue {
         try {
             this.services.check(running);
             phase = 'generate';
-            const payload = { ...running.payload };
+            const payload = job.kind === 'group' ? groupPayload(running) : { ...running.payload };
             // With a fixed seed, repeating the exact same request tends to
             // duplicate the selected answer. Keep each alternative reproducible.
             if ((job.kind === 'swipe' || job.replyCount) && Number.isInteger(payload.seed) && payload.seed >= 0) {
@@ -478,7 +496,7 @@ export class Queue {
             chars: result.reply.length,
             elapsedMs: (job.elapsedMs ?? 0) + elapsed,
         };
-        if (job.kind === 'swipe' || job.replyCount) {
+        if (job.kind === 'swipe' || job.replyCount || job.kind === 'group') {
             completed.alternatives = [...job.alternatives, { ...result, started: now, ended }];
             completed.generated = (job.savedCount ?? 0) + completed.alternatives.length;
             if (job.replyCount && !job.savedCount) completed.reply = completed.alternatives[0].reply;
@@ -486,8 +504,15 @@ export class Queue {
         } else Object.assign(completed, result);
 
         // Each model call has its own checkpoint. Return to the scheduler
-        // between swipes so pausing, cancelling and restarting are safe.
+        // between calls so pausing, cancelling and restarting are safe.
         const more = !job.incremental && completed.generated < total(job);
+        // Release each finished speaker's prompt at the same checkpoint as
+        // their result. The next speaker's template stays unchanged on retry.
+        if (more && job.kind === 'group') {
+            const [next, ...rest] = job.groupPayloads;
+            completed.payload = next;
+            completed.groupPayloads = rest;
+        }
         const checkpoint = more ? { ...completed, state: 'waiting', chars: 0 } : this.readyToSave(completed);
         this.store.record(checkpoint);
         try {

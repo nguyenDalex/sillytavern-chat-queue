@@ -1,5 +1,7 @@
 // Manager installs load this module one directory deeper than ZIP installs.
 import * as ST from '/script.js';
+import { openGroupById } from '/scripts/group-chats.js';
+import { asSpeaker, planGroup } from './groups.js';
 import { hasPendingFileAttachment } from '/scripts/chats.js';
 import { getRegexedString, regex_placement } from '/scripts/extensions/regex/engine.js';
 import { createGenerationParameters, getChatCompletionModel } from '/scripts/openai.js';
@@ -11,8 +13,20 @@ export const context = () => SillyTavern.getContext();
 export const composer = () => document.getElementById('send_textarea');
 export function active() {
     const c = context();
+    if (!c.chatId) return null;
+    if (c.groupId) {
+        const group = c.groups.find((g) => g.id === c.groupId);
+        if (!group) return null;
+        return {
+            avatar: 'group:' + c.groupId,
+            groupId: String(c.groupId),
+            chat: String(c.chatId),
+            label: group.name,
+            integrity: c.chatMetadata.integrity,
+        };
+    }
     const char = c.characters[c.characterId];
-    if (c.groupId || !char?.avatar || !c.chatId) return null;
+    if (!char?.avatar) return null;
     return { avatar: char.avatar, chat: c.chatId, label: c.name2, integrity: c.chatMetadata.integrity };
 }
 const matches = (job) => sameChat(job, active());
@@ -21,13 +35,20 @@ export function supportsQueue(c = context()) {
 }
 const view = (c) => ({
     integrity: c.chatMetadata.integrity,
-    history: c.chat.map((m) => [m.is_user, m.name, m.mes, m.swipe_id ?? null]),
+    history: c.chat.map((m) => [
+        m.is_user,
+        m.name,
+        m.mes,
+        m.swipe_id ?? null,
+        ...(c.groupId ? [m.original_avatar ?? null] : []),
+    ]),
     swipes: c.chat.at(-1)?.swipes?.slice() ?? [c.chat.at(-1)?.mes],
 });
 export function swipeTarget() {
     const c = context();
     const last = c.chat.at(-1);
     if (
+        c.groupId ||
         !active() ||
         !supportsQueue(c) ||
         typeof last?.is_user !== 'boolean' ||
@@ -77,9 +98,9 @@ export async function enqueue({ source, count = 1 } = {}) {
     const target = active();
     const field = composer();
     const raw = field.value;
-    const kind = source?.kind ?? 'normal';
+    const kind = target?.groupId ? 'group' : (source?.kind ?? 'normal');
     const swiping = kind === 'swipe';
-    if (!target) throw new Error('Open a saved character chat first.');
+    if (!target) throw new Error('Open a saved character or group chat first.');
     if (source) {
         const current = swipeTarget();
         if (!current || current.kind !== kind || current.last !== source.last)
@@ -92,7 +113,7 @@ export async function enqueue({ source, count = 1 } = {}) {
         throw new Error('Choose Chat Completion → Custom (OpenAI-compatible) in API Connections.');
     }
     const settings = structuredClone(c.chatCompletionSettings);
-    if (source || count > 1) settings.n = 1;
+    if (target.groupId || source || count > 1) settings.n = 1;
     const model = getChatCompletionModel(settings);
     const key = JSON.stringify([target, kind, source ? null : raw, count, model, settings.custom_url]);
     const id = lastAttempt?.key === key ? lastAttempt.id : requestId();
@@ -137,33 +158,54 @@ export async function enqueue({ source, count = 1 } = {}) {
     wait.showModal();
     preparing = true;
     try {
+        const speakers = target.groupId ? await planGroup(c, raw) : undefined;
+        if (speakers === null) return null;
+        assertCurrent();
         const { revision } = await request('anchor', { ...target, view: initialView });
         assertCurrent();
-        const prompt = await capturePrompt(c, draft);
-        assertCurrent();
-        if (
-            !Array.isArray(prompt) ||
-            !prompt.length ||
-            (!swiping &&
-                !prompt.some(
-                    (m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(userText)
-                ))
-        ) {
-            throw new Error('Could not fit your message in the prompt. Check context size or prompt settings.');
-        }
-        const { generate_data: payload } = await createGenerationParameters(
-            settings,
-            model,
-            swiping ? 'swipe' : 'normal',
-            prompt
-        );
-        assertCurrent();
+        const build = async (turn) => {
+            const prompt = await capturePrompt(c, turn);
+            assertCurrent();
+            if (
+                !Array.isArray(prompt) ||
+                !prompt.length ||
+                (!swiping &&
+                    !prompt.some(
+                        (m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(userText)
+                    ))
+            ) {
+                throw new Error(
+                    'Could not fit your message in the prompt. Check context size or prompt settings.'
+                );
+            }
+            const { generate_data: payload } = await createGenerationParameters(
+                settings,
+                model,
+                swiping ? 'swipe' : 'normal',
+                prompt
+            );
+            assertCurrent();
+            return payload;
+        };
+        const payloads = [];
+        if (speakers) {
+            for (const speaker of speakers) {
+                wait.textContent =
+                    'Preparing ' + speaker.name + ' (' + (payloads.length + 1) + '/' + speakers.length + ')…';
+                payloads.push(await asSpeaker(c, speaker, draft, build));
+            }
+        } else payloads.push(await build(draft));
+        const [payload, ...groupPayloads] = payloads;
         lastAttempt = { id, key };
         const state = await request('enqueue', {
             ...target,
             id,
             kind,
-            ...(swiping ? { swipeCount: count } : { replyCount: count }),
+            ...(speakers
+                ? { speakers, groupPayloads, namesBehavior: settings.names_behavior }
+                : swiping
+                  ? { swipeCount: count }
+                  : { replyCount: count }),
             revision,
             user: c.name1,
             message,
@@ -186,7 +228,10 @@ export async function enqueue({ source, count = 1 } = {}) {
 // A tab can miss the saving state entirely. Remember only the job ID and
 // original integrity for the open chat, never a second copy of its contents.
 const follows = (job, here) =>
-    sameChat(job, here) && (job.integrity === here.integrity || job.steps?.includes(here.integrity));
+    sameChat(job, here) &&
+    (job.integrity === here.integrity ||
+        job.steps?.includes(here.integrity) ||
+        (job.kind === 'group' && job.freshGroupSize === context().chat.length));
 let watched;
 export function watchCurrent(jobs) {
     const here = active();
@@ -253,9 +298,18 @@ export async function openChat(job) {
     }
     if (composer().value.trim()) throw new Error('Queue or clear your current draft before switching chats.');
     const target = await request('target', { id: job.id });
+    if (edited() || composer().value.trim()) throw new Error('Finish editing before opening another chat.');
+    if (target.groupId) {
+        const group = c.groups.find((g) => String(g.id) === target.groupId);
+        if (!group) throw new Error('The original group is unavailable.');
+        if (c.groupId !== group.id && !(await openGroupById(group.id)))
+            throw new Error('Could not switch groups. Try again.');
+        if (!matches(target)) await c.openGroupChat(group.id, target.chat);
+        if (!matches(target)) throw new Error('The group chat could not be opened.');
+        return;
+    }
     const index = c.characters.findIndex((ch) => ch.avatar === target.avatar);
     if (index < 0) throw new Error('The original character is unavailable.');
-    if (edited() || composer().value.trim()) throw new Error('Finish editing before opening another chat.');
     await c.selectCharacterById(index, { switchMenu: false });
     if (active()?.avatar !== target.avatar) throw new Error('Could not switch characters. Try again.');
     if (!matches(target)) await c.openCharacterChat(target.chat);

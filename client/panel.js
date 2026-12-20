@@ -179,7 +179,7 @@ export function createPanel(handlers) {
             : 'Finish the current generation and hold new jobs until Resume';
         pause.setAttribute('aria-label', verb + ' queue');
         schedule.render(view);
-        queueButton.render(view.hasChat && !offline, busy || !!mine);
+        queueButton.render(view.hasChat && !offline, busy || !!mine, view.isGroup);
         const message = composerStatus(view);
         strip.hidden = !message;
         strip.textContent = message;

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { captureGroup } from './group.mjs';
 import { resolveEndpoint } from './endpoint.mjs';
 import { probeModel, registerHealth } from './health.mjs';
 import { capture, generate, session } from './model.mjs';
@@ -25,6 +26,11 @@ const text = (value, max) => typeof value === 'string' && value.trim() && value.
 const idPattern = /^[a-f0-9-]{36}$/i;
 
 export function jobDetail(job) {
+    if (job.kind === 'group')
+        return {
+            message: job.message,
+            groupReplies: job.alternatives?.map(({ reply }, i) => ({ name: job.speakers[i].name, reply })),
+        };
     // For a new turn, the first checkpoint is also stored as the primary
     // response. For Add swipes, every checkpoint is an additional choice.
     const extras = job.alternatives?.slice(job.replyCount && !job.savedCount ? 1 : 0);
@@ -99,13 +105,23 @@ export async function init(router) {
         });
     }
     post('/list', (owner) => queue.list(owner));
-    post('/anchor', (owner, dirs, body) => ({ revision: anchor(dirs, body, body.view) }));
+    post('/anchor', (owner, dirs, body) => {
+        if (body.groupId && !barrier.group) throw new Problem('Native group saves are unavailable.');
+        return { revision: anchor(dirs, body, body.view) };
+    });
     post('/enqueue', async (owner, dirs, body) => {
+        if (body.kind === 'group' && !barrier.group) throw new Problem('Native group saves are unavailable.');
         const swiping = body.kind === 'swipe';
         const replying = body.kind === 'reply';
         const replyCount = body.replyCount ?? 1;
         if (
-            ![undefined, 'normal', 'reply', 'swipe'].includes(body.kind) ||
+            ![undefined, 'normal', 'reply', 'swipe', 'group'].includes(body.kind) ||
+            typeof body.avatar !== 'string' ||
+            (body.kind !== 'group' &&
+                (body.groupId !== undefined ||
+                    body.speakers !== undefined ||
+                    body.groupPayloads !== undefined ||
+                    body.avatar.startsWith('group:'))) ||
             typeof body.id !== 'string' ||
             !idPattern.test(body.id) ||
             !Number.isInteger(replyCount) ||
@@ -124,6 +140,7 @@ export async function init(router) {
         const savedURL = () =>
             JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings.json'), 'utf8')).oai_settings?.custom_url;
         const payload = capture(body.payload, savedURL(), swiping ? 'swipe' : 'normal');
+        const group = body.kind === 'group' ? captureGroup(body, payload) : {};
         await resolveEndpoint(payload.custom_url);
         if (savedURL() !== payload.custom_url)
             throw new Problem('Connection changed. Check your model and queue again.');
@@ -144,6 +161,7 @@ export async function init(router) {
                 : replying
                   ? 'Last saved message'
                   : message,
+            ...group,
             ...(replying ? { kind: 'reply' } : {}),
             ...(swiping ? { kind: 'swipe', swipeCount: body.swipeCount, generated: 0, alternatives: [] } : {}),
             ...(!swiping && (replying || replyCount > 1) ? { replyCount, generated: 0, alternatives: [] } : {}),
@@ -192,17 +210,18 @@ export async function init(router) {
     );
     post('/target', (owner, dirs, body) => {
         const job = queue.get(owner, body.id);
-        const { rows } = readChat(dirs, job);
+        const { rows, revision } = readChat(dirs, job);
         const integrity = rows[0].chat_metadata.integrity;
         if (
             integrity !== job.integrity &&
-            integrity !== job.savedIntegrity &&
+            (!job.savedIntegrity || integrity !== job.savedIntegrity) &&
+            !(job.kind === 'group' && !integrity && job.revision && revision === job.revision) &&
             !rows.some((row) => hasJob(row, job.id))
         ) {
-            throw new Problem('This chat has been replaced. Open the character to review it.');
+            throw new Problem('This chat has been replaced. Open it in SillyTavern to review it.');
         }
         const mayReload = canReload(rows, job, body.view);
-        return { avatar: job.avatar, chat: job.chat, integrity, mayReload };
+        return { avatar: job.avatar, groupId: job.groupId, chat: job.chat, integrity, mayReload };
     });
     console.info('[chat-queue] Ready');
 }

@@ -28,6 +28,7 @@ dialog.cq-review,
     min-width: 32px;
 }
 .cq-split[hidden],
+.cq-split .cq-arrow[hidden],
 #cq-options[hidden],
 #cq-options [hidden],
 #cq-menu[hidden],
@@ -584,6 +585,21 @@ dialog.cq-review .cq-select[aria-expanded='true'] {
     border-radius: 50%;
     background: var(--cq-hover);
 }
+.cq-speakers .checkbox_label {
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+.cq-speakers input[type='checkbox'] {
+    min-width: 18px;
+    min-height: 18px;
+}
+.cq-group-photo {
+    display: grid;
+    place-items: center;
+    color: var(--cq-accent);
+    font-size: 17px;
+}
 .cq-body {
     min-width: 0;
     flex: 1;
@@ -759,6 +775,7 @@ dialog.cq-review pre {
 dialog.cq-review .cq-section {
     margin-top: 12px;
     padding-left: 0;
+    overflow-wrap: anywhere;
 }
 dialog.cq-editor {
     width: min(440px, 94vw);
@@ -958,6 +975,9 @@ dialog.cq-editor {
     border: 0;
     border-radius: 9px 0 0 9px;
     align-self: stretch;
+}
+.cq-split:has(.cq-arrow[hidden]) #cq-add {
+    border-radius: 9px;
 }
 .cq-split .cq-arrow,
 #cq-options button {

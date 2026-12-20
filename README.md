@@ -1,6 +1,6 @@
 # SillyTavern Chat Queue
 
-Queue messages across multiple character chats, then close your browser. The server generates one reply at a time and saves each reply and its swipes in the original chat.
+Queue messages across character and group chats, then close your browser. The server generates one reply at a time and saves the results in the original chats.
 
 **Keep the host awake and leave SillyTavern and the model server running.** If you restart SillyTavern, reopen it once to reconnect the queue.
 
@@ -13,7 +13,7 @@ Queue messages across multiple character chats, then close your browser. The ser
 - **SillyTavern 1.19.x** with one server process, local HTTP access on `127.0.0.1` and chat integrity checks enabled.
 - **Node.js** 22.13 or later in the 22.x series, 24.x or 26.x. Docker users can use the container’s runtime.
 - **Chat Completion → Custom (OpenAI-compatible)** with a saved [local, LAN or Docker model connection](docs/usage.md#model-connections). Use a trusted network. HTTP sends prompts and API keys without encryption.
-- **Saved one-to-one text chats.** Use SillyTavern’s **Send** button for groups, attachments, commands and tools. See [compatibility](docs/usage.md#compatibility).
+- **Saved text chats.** Use SillyTavern’s **Send** button for attachments, commands and tools. See [compatibility](docs/usage.md#compatibility).
 
 ## Install
 
@@ -41,13 +41,13 @@ The Standard and Docker Compose installers can back up the configuration and ena
 
 ## Try it
 
-1. Open a saved character chat. Type a message and press **Enter** or select **Queue**.
+1. Open a saved character or group chat. Type a message and press **Enter** or select **Queue**.
 2. Wait for **Queued** or **Generating** above the message box. You can now queue another chat or close the browser.
 3. Open the **numbered circle** to check progress. Select a row to open its chat. A blue dot marks an unread reply.
 
-You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it.
+You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
 
-[Add extra swipes](docs/usage.md#adding-swipes) · [Edit or reorder jobs](docs/usage.md#editing-and-reordering) · [Schedule a start](docs/usage.md#schedule) · [Recover from outages](docs/usage.md#queue-protection)
+[Queue a group turn](docs/usage.md#group-chats) · [Add extra swipes](docs/usage.md#adding-swipes) · [Edit or reorder jobs](docs/usage.md#editing-and-reordering) · [Schedule a start](docs/usage.md#schedule) · [Recover from outages](docs/usage.md#queue-protection)
 
 ## Update or remove
 

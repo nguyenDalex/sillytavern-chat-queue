@@ -12,7 +12,22 @@ export const label = {
 };
 
 export function sameChat(a, b) {
-    return Boolean(a && b && a.avatar === b.avatar && a.chat === b.chat);
+    return Boolean(a && b && a.groupId === b.groupId && a.avatar === b.avatar && a.chat === b.chat);
+}
+
+function loadedGroupIds(unread, messages) {
+    // The selected swipe and the message both carry the same speaker index.
+    const missing = new Map(unread.map((job) => [job.id, new Set(Array(job.generated).keys())]));
+    function mark(info) {
+        const marker = info?.extra?.chat_queue;
+        if (marker) missing.get(marker.id)?.delete(marker.index);
+    }
+    for (const message of messages) {
+        if (message.is_user) continue;
+        mark(message);
+        if (Array.isArray(message.swipe_info)) message.swipe_info.forEach(mark);
+    }
+    return unread.filter((job) => !missing.get(job.id).size).map((job) => job.id);
 }
 
 // An old tab may show the right chat but still lack the saved reply.
@@ -20,6 +35,7 @@ export function loadedReplyIds(jobs, current, messages) {
     if (!current) return [];
     const unread = jobs.filter((job) => job.unread && sameChat(job, current));
     if (!unread.length) return [];
+    if (current.groupId) return loadedGroupIds(unread, messages);
     const present = new Map();
     for (const message of messages) {
         if (message.is_user) continue;
@@ -68,8 +84,17 @@ export function recoveryNotice(job) {
     return job.error + ' Unsaved queue data expires ' + new Date(job.expiresAt).toLocaleString() + '.';
 }
 
+function groupProgress({ speakers, speakerCount = speakers?.length, generated = 0, state }) {
+    const speaker = speakers?.[generated];
+    if (speaker && !['saving', 'review', 'completed'].includes(state))
+        return speaker.name + ' · ' + (generated + 1) + ' of ' + speakerCount;
+    if (generated < speakerCount) return generated + ' of ' + speakerCount + ' replies';
+    return generated === 1 ? '1 reply' : generated + ' replies';
+}
+
 export function preview(job) {
     if (job.state === 'cancelled') return '';
+    if (job.kind === 'group') return [groupProgress(job), job.preview].filter(Boolean).join(' · ');
     if (job.replyCount) {
         const count = job.state === 'completed' ? job.generated : job.replyCount;
         const extra = count - 1;
@@ -117,6 +142,8 @@ export function composerStatus({ hasChat, offline, paused, mine }) {
             mine.kind === 'swipe' ? 'Swipes queued' : mine.kind === 'reply' ? 'Reply queued' : 'Message queued';
         return 'Paused · ' + item + ' · Add in another chat';
     }
+    if (mine.kind === 'group')
+        return [label[mine.state], groupProgress(mine), status(mine)].filter(Boolean).join(' · ');
     return [label[mine.state], status(mine)].filter(Boolean).join(' · ') + '  —  ' + preview(mine);
 }
 
@@ -133,7 +160,7 @@ export function describeQueue(snapshot, current, offline = false) {
         batch &&
         !batch.incremental &&
         !batch.returnIndex &&
-        (batch.replyCount ?? batch.swipeCount ?? 1) > (batch.generated ?? 0) + 1
+        (batch.speakerCount ?? batch.replyCount ?? batch.swipeCount ?? 1) > (batch.generated ?? 0) + 1
     ) {
         const next = live.find((j) => j.state === 'waiting');
         if (next) next.canPrioritize = true;
@@ -189,6 +216,7 @@ export function describeQueue(snapshot, current, offline = false) {
                   .filter(Boolean)
                   .join(' · '),
         hasChat: Boolean(current),
+        isGroup: Boolean(current?.groupId),
         mine: live.find((job) => sameChat(job, current)),
     };
 }

@@ -1,10 +1,10 @@
 # Using SillyTavern Chat Queue
 
-[Install](install.md) · [Connect a model](#model-connections) · [Swipes](#adding-swipes) · [Schedule](#schedule) · [Troubleshooting](#queue-diagnostics) · [Recovery](#recovery) · [Privacy](#storage-and-access)
+[Install](install.md) · [Connect a model](#model-connections) · [Groups](#group-chats) · [Swipes](#adding-swipes) · [Schedule](#schedule) · [Troubleshooting](#queue-diagnostics) · [Recovery](#recovery) · [Privacy](#storage-and-access)
 
 ## Use the queue
 
-1. Open a saved one-to-one chat and select a [supported model](#model-connections).
+1. Open a saved character or group chat and select a [supported model](#model-connections).
 2. Type a message. Press **Enter** or choose **Queue**. Use **Shift+Enter** for a new line or **Send** for an immediate reply.
 3. Wait for **Queued** or **Generating** above the message box. You can switch chats or quit the browser. Keep the host awake and SillyTavern and the model running.
 4. Open the **numbered circle** to check progress. Select a row to open its chat. Save or clear any unsent draft before switching.
@@ -16,6 +16,27 @@ You can queue one job per chat, including separate chats with the same character
 [Desktop queue](queue.png) · [Mobile queue](mobile.png) · [Paused queue](paused.png)
 
 ## Message controls
+
+### Group chats
+
+Update both components to 1.14.0 or later. Open a saved SillyTavern group, turn off **Auto mode**, type a message and choose **Queue**. One turn uses one queue slot. Once it shows **Queued** or **Generating**, you can quit the browser.
+
+| Group setting | Who replies |
+| --- | --- |
+| List | All enabled members, in list order. |
+| Natural | Mentions first, then members selected by talkativeness. At least one member replies. |
+| Pooled | One random enabled member for the new user turn. |
+| Manual | Choose one or more speakers in the popup. They reply in list order. |
+
+The queue selects up to 10 speakers per turn and skips muted members. If more than 10 would reply, choose fewer in Manual mode. The queue shows the current speaker and their position. Select the row to reopen that specific group conversation.
+
+The browser prepares a separate prompt for each speaker. The server adds earlier replies from the same turn as it goes and drops each used prompt after that speaker finishes. It excludes private reasoning. Leave room in the model context for those replies. World Info and other browser-side prompt settings stay as captured.
+
+The worker saves your message and all replies together, even with **First replies first** enabled. **Pause** takes effect between speakers. **Stop** keeps finished replies. If a generation fails, retry resumes at that speaker. If the chat or group settings change, review the item before retrying.
+
+For a different message or speaker list, cancel before generation and queue again. Editing, extra swipes and answering the last saved message are available in one-to-one chats only.
+
+[Group progress](group.png) · [Manual speaker selection on mobile](group-manual.png)
 
 ### Adding swipes
 
@@ -190,7 +211,7 @@ The queue stores plain text in `data/_chat-queue/jobs.sqlite`. Protect the file,
 
 | State | What stays in the queue |
 | --- | --- |
-| Pending, paused or held | Prompt, context, request settings and unsaved choices until the job finishes or you cancel it. |
+| Pending, paused or held | Prompt, context, request settings and unsaved choices until the job finishes or you cancel it. Group turns include the speaker list, prompts and completed replies. |
 | Saving | Unsaved results and any prompt needed for more swipes. Each verified incremental save releases its output text. |
 | Failed, interrupted or awaiting review | Recovery data until successful retry, dismissal, manual cleanup or expiry. |
 | Completed or cancelled | History metadata such as chat name, model, timing and unread status. Message text is removed. Saved replies stay in SillyTavern. |
@@ -216,9 +237,9 @@ Both actions preserve saved chats, pending jobs, settings and other accounts. Ne
 
 ## Compatibility
 
-See [requirements](../README.md#requirements). Tested on SillyTavern 1.19.1 with native Node.js and Docker. The plugin wraps the save handler in memory without editing SillyTavern files.
+See [requirements](../README.md#requirements). Tested on SillyTavern 1.19.1 with native Node.js and Docker. The plugin wraps the character and group save handlers in memory without editing SillyTavern files.
 
 - Standard sampling and `reasoning_effort` are supported. Streaming shows elapsed time and character counts. For a complete JSON response the count can stay at zero until it arrives.
 - Replies can contain a text string or text blocks. Empty tool lists are valid. Reasoning stays separate and is saved only when enabled.
 - For a real tool request, the worker rejects the partial reply and continues to the next job. Use **Send** in the open chat. Previously saved swipes remain intact.
-- Use **Send** for groups, attachments, commands, custom headers, proxies and prompt transformations. Background jobs skip generation interceptors, browser output filters, post-generation macros and message-received automations.
+- Use **Send** for attachments, commands, custom headers, proxies and prompt transformations. Background jobs skip generation interceptors, browser output filters, post-generation macros and message-received automations.

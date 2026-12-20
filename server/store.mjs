@@ -29,6 +29,9 @@ function summarize(job) {
         'chars',
         'unread',
         'kind',
+        'groupId',
+        'freshGroupSize',
+        'speakerCount',
         'swipeCount',
         'replyCount',
         'generated',
@@ -52,11 +55,12 @@ function summarize(job) {
     }
     return {
         ...summary,
+        speakers: job.speakers,
         recovery: recoveryKind(job),
         preview: job.message.slice(0, 120),
         hasReply: job.replyCount
             ? job.state === 'review'
-            : Boolean(job.reply || (job.state === 'review' && job.alternatives?.length)),
+            : Boolean(job.reply || ((job.kind === 'group' || job.state === 'review') && job.alternatives?.length)),
     };
 }
 

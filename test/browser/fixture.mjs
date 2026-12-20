@@ -94,6 +94,7 @@ export async function fixture(
         stream = false,
         busyCount = 0,
         outage = false,
+        distinctCards = false,
     } = {}
 ) {
     if (!process.env.ST_DIR)
@@ -203,7 +204,7 @@ export async function fixture(
             name,
             chat,
             first_mes,
-            description: 'A friendly guide.',
+            description: distinctCards ? name + ' is the expedition guide.' : 'A friendly guide.',
             personality: '',
             scenario: '',
             mes_example: '',

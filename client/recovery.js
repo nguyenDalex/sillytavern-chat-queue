@@ -3,7 +3,7 @@ import { clock, label } from './state.js';
 
 const confirmGeneration = () =>
     confirm(
-        'The model may have processed an interrupted or uncertain request. Generate the selected replies again? Finished swipes will be kept.'
+        'The model may have processed an interrupted or uncertain request. Generate the selected replies again? Finished replies and swipes will be kept.'
     );
 
 export function retryOne(job, handlers) {

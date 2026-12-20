@@ -117,7 +117,9 @@ function start() {
             return;
         }
         return perform(async () => {
-            accept(await enqueue({ source, count: panel.replyCount() }));
+            const next = await enqueue({ source, count: panel.replyCount() });
+            if (!next) return;
+            accept(next);
             panel.reset();
         });
     }
