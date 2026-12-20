@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.2
 
 - Accept ordinary text replies when an OpenAI-compatible server returns empty tool metadata, including `tool_calls: []` from KoboldCpp and some vLLM versions.
 - Read text blocks and complete JSON replies from servers that ignore the streaming setting. Keep reasoning separate from the visible reply.
