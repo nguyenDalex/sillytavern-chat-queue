@@ -1,40 +1,38 @@
 # Contributing to SillyTavern Chat Queue
 
-Use Node.js 22 (22.13 or newer), 24 or 26. Clone or extract the project outside a live SillyTavern data directory. Run `npm test` from the root. No model, API key, account or package installation is needed for the unit suite.
+Work outside a live SillyTavern data directory. Use Node.js 22.13+ on the 22.x line, 24.x or 26.x. Run `npm test` from the repository root. Unit tests use temporary directories and mock models. They need no package installation or credentials.
 
 ## Before opening a pull request
 
-- Keep changes focused and include a regression test for a bug fix.
-- Use ES modules, four spaces, single quotes and the existing formatting style.
-- Include the SillyTavern and Node versions used for live checks. For UI changes, check a narrow screen and a desktop viewport. Use synthetic chat data.
-- Keep credentials, chat files, logs, settings and the queue database out of reports and commits. Follow [the security policy](SECURITY.md) for sensitive findings.
-- Contributions are provided under the [project license](LICENSE).
+- Keep the change focused. Add a regression test for each bug fix.
+- Use ES modules, four spaces and single quotes.
+- Test UI changes on desktop and a narrow screen. Use fictional chats and report the Node.js and SillyTavern versions.
+- Exclude credentials, chat files, logs, settings and databases from commits and reports. [Report security concerns privately](SECURITY.md#reporting-a-concern).
+- Contributions use the [project license](LICENSE).
 
 ## Maintaining the extension
 
-The browser and server load their modules directly. Keep source files in the top level of each component so the installer picks them up. The manager reads the root manifest and loads `client/index.js`. The ZIP installer copies `client/manifest.json` and loads `index.js` beside it. Keep both manifests in sync. Use root-relative paths for SillyTavern modules and relative paths for this extension’s own modules.
+Keep runtime files at the top level of each component so the installer includes them. Use root-relative imports for SillyTavern and relative imports within Chat Queue.
 
-| Area | Where to make changes |
+Extension Manager loads `client/index.js` from the root manifest. Standalone installs use `client/manifest.json` and its adjacent `index.js`. Keep both manifests, `package.json`, `client/report.js` and `server/health.mjs` on the same version.
+
+| Task | Start here |
 | --- | --- |
-| Requests and polling | `client/index.js` coordinates actions. A new action invalidates older poll responses. |
-| SillyTavern integration | `client/integration.js` captures settings, opens chats and reloads saved replies. `client/prompt.js` isolates the temporary user turn during a dry run. |
-| Queue display | `client/state.js` derives counts, positions, progress and read eligibility. `panel.js`, `list.js` and `dialogs.js` render controls. `dom.js` holds shared elements. |
-| Input | `client/input.js` handles Enter, mobile input and composition. `client/drag.js` manages pointer gestures. |
-| Setup | `client/setup.js` shows the guide. `client/setup-plan.js` chooses safe command text and checks readiness. `install.mjs` copies components and `configure.mjs` handles the opt-in configuration change. |
-| Server and storage | `server/index.mjs` authenticates requests. `server/queue.mjs` owns scheduling, editor holds, retries and recovery. `server/store.mjs` owns SQL and the fields returned in queue lists. |
-| Model and chat files | `server/model.mjs` validates requests and parses replies. `server/endpoint.mjs` checks addresses and `server/relay.mjs` forwards private-network requests to a fixed IP. `server/chat.mjs` checks revisions, coordinates native saves and verifies the written pair. |
+| Browser actions, polling and prompt capture | `client/index.js`, `client/integration.js`, `client/prompt.js` |
+| Controls, layout and input | `client/state.js`, `client/panel.js`, `client/list.js`, `client/dom.js`, `client/input.js` |
+| Installation | `client/setup.js`, `client/setup-plan.js`, `install.mjs`, `configure.mjs` |
+| Routes, scheduling and persistence | `server/index.mjs`, `server/queue.mjs`, `server/store.mjs`, `server/retention.mjs` |
+| Model requests and response parsing | `server/model.mjs`, `server/endpoint.mjs`, `server/relay.mjs`, `server/reply.mjs` |
+| Outages and recovery | `server/protection.mjs`, `server/failures.mjs`, `server/retry.mjs`, `client/recovery.js` |
+| Chat integrity and verified writes | `server/chat.mjs` |
 
-Keep the save sequence intact. The worker records the finished reply in SQLite before writing to the chat. On restart, a job in `saving` resumes at the file check. A job in `running` becomes `interrupted` and waits for an explicit retry. A verified save releases the stored reply and leaves the history preview.
+Preserve the save sequence. Record the result in SQLite before writing the chat. On restart, recheck jobs in `saving` and move `running` jobs to `interrupted` for explicit retry. After the final verified save, remove message text. History retains metadata only when enabled.
 
 ## Verification
 
-Run `npm test` to check keyboard handling, queue summaries, read eligibility, prompt cleanup, file integrity, save coordination, recovery, account isolation, request capture, stream parsing and scheduling. The tests use isolated temporary directories and fake model calls.
+### Browser regression tests
 
-For a live check, pause the queue, stage one message in each of two disposable chats and reverse the order. Close other SillyTavern sessions, resume and close the final tab during the first generation. Check both chat files and the SQLite state before reopening. Each chat should contain one new user and assistant pair sharing a job ID. The second generation should start after the first finishes. Reopen the circle and verify both saved rows open their respective conversations. If history contains only disposable entries, compare chat file hashes before and after clearing the list.
-
-## Browser regression tests
-
-Use Node 24 and a clean SillyTavern 1.19.1 checkout with its dependencies installed. The browser workflow pins the exact revision. From this repository, run
+Use Git, Node.js 24 and a clean SillyTavern 1.19.1 checkout with dependencies installed. The [CI workflow](.github/workflows/test.yml) pins the revision. Run these commands from the Chat Queue repository.
 
 ```sh
 npm ci --prefix test/browser --ignore-scripts
@@ -42,6 +40,13 @@ test/browser/node_modules/.bin/playwright install chromium --only-shell
 ST_DIR="/path/to/clean/SillyTavern" npm run test:browser
 ```
 
-The tests install the queue in a temporary copy with fictional characters, a local mock model and a fresh profile. They cover desktop Enter, touch controls, a simulated mobile keyboard event, diagnostics and recovery. They verify saved chats after Chromium exits, native swipes, pause and history.
+Tests run in a temporary copy with a fresh profile, fictional chats and a local model simulator. They cover installation, mobile input, swipes, scheduling, outage recovery and saves after Chromium exits.
 
-The manager tests require Git and redirect the test server’s clone to a disposable local repository. They cover both installation scopes, configuration safeguards, clipboard fallback, a server restart and a real queued turn. Set `CAPTURE_DIR` to an existing scratch directory to capture the interface at 2× pixel density. Keep the original CSS width when embedding a capture in the guide and link the full PNG. Playwright is only a test dependency.
+For screenshots, set `CAPTURE_DIR` to an existing scratch directory. Captures use 2× density. Link to the full PNG or embed it at half its pixel width.
+
+### Manual check
+
+1. Pause the queue. Add one message in each of two disposable chats and reverse their order.
+2. Resume and close all browser tabs during the first generation.
+3. Before reopening, verify that the jobs ran in order and each chat contains one new user and assistant pair sharing a job ID.
+4. Reopen SillyTavern. Check that each history row opens the correct chat. In a disposable profile, clear history and confirm the chat files stay unchanged.

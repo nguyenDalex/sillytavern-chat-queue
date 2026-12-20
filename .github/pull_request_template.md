@@ -2,9 +2,10 @@
 
 ## Verification
 
-- [ ] Ran `npm test`
+- [ ] Ran `npm test` for code changes
 - [ ] Added or updated tests for changed behavior
-- [ ] Checked desktop and mobile layouts if the UI changed
-- [ ] Removed private data from all examples, images and logs
+- [ ] Checked desktop and mobile layouts for UI changes
+- [ ] Verified links and commands for documentation changes
+- [ ] Removed private data from examples, screenshots and logs
 
-Describe any manual checks and remaining limitations.
+List manual checks, relevant versions and any remaining limitations.

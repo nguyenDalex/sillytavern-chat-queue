@@ -46,23 +46,21 @@ Use this method if you run SillyTavern directly with Node.js.
 3. Review the files and configuration change. Type `yes` to apply or press Enter to cancel. Add `--dry-run` to preview without a prompt.
 4. Restart SillyTavern. Leave the guide open for automatic verification. If your session expired, refresh and sign back in.
 
-The command installs the plugin in `plugins/ChatQueue/`. If server plugins are disabled, the installer backs up `config.yaml` to `backups/config-before-chat-queue-*.yaml` before changing `enableServerPlugins`. If enabling plugins would activate other plugins, setup stops. Review them before enabling the setting manually and rerunning the command.
+If plugins are disabled, the installer backs up `config.yaml` to `backups/config-before-chat-queue-*.yaml` before enabling them. If other plugins would become active, review them first, enable the setting manually and rerun the command.
 
 [View the Standard setup guide](setup.png) · [Verify the installation](#verify-the-installation)
 
 ## Docker Compose
 
-The installer uses Node.js inside the container. You do not need Node.js on the host. If server plugins are disabled, it offers to back up the mounted `config.yaml` and set `enableServerPlugins: true`. It leaves an already enabled setting alone.
+The [standard Docker image](https://github.com/SillyTavern/SillyTavern/blob/1.19.1/docker/docker-compose.yml) supplies Node.js. Use writable, persistent [config and plugin mounts](#docker-folders).
 
 ### 1. Check your Compose service
 
-In the folder containing your Compose file (for example, `/silly`), run `docker compose ps --services`. If the running service has another name, replace `sillytavern` in both commands below.
-
-Use the [standard SillyTavern image and mounts](https://github.com/SillyTavern/SillyTavern/blob/1.19.1/docker/docker-compose.yml) with writable, persistent directories for `/home/node/app/config` and `/home/node/app/plugins`. Review every server plugin before enabling them. [See the folder mappings](#docker-folders).
+Run `docker compose ps --services` in your Compose folder. Replace `sillytavern` below if your service name differs.
 
 ### 2. Install and confirm
 
-Choose **Docker Compose → Copy command** in the setup guide. Run the command for your installation scope from the Compose folder. Use only your own trusted checkout.
+Choose **Docker Compose → Copy command**. Run the command for your installation scope in the Compose folder. Replace `default-user` with your profile handle if needed.
 
 **Install just for me** (default profile)
 
@@ -76,38 +74,40 @@ docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-
 docker compose exec sillytavern node ./public/scripts/extensions/third-party/sillytavern-chat-queue/install.mjs . server --configure
 ```
 
-Review the plugin files, configuration change and backup location. Type **yes** to apply or press Enter to cancel. Add `--dry-run` to preview without a prompt. If the installer finds other plugins that would also be enabled, it stops for review.
+Review the files and proposed change to `enableServerPlugins`. Type `yes` to apply or press Enter to cancel. Add `--dry-run` for a preview.
 
-**Backups** are in `./config/.chat-queue-backups/` on the host with the default mounts. This hidden directory holds the rollback records and a copy of the original YAML whenever setup changes it. Keep it private because the file can contain secrets. Retain the config and plugins volumes when replacing the container.
+Keep `./config/.chat-queue-backups/` private. It stores rollback records and the original YAML when the installer changes it. Keep the config and plugin mounts when replacing the container.
 
 ### 3. Restart and verify
 
-From the Compose folder, restart the service to load the saved configuration and plugin. Replace `sillytavern` with your service name if needed.
+Run this command in your Compose folder.
 
 ```sh
 docker compose restart sillytavern
 ```
 
-Leave the setup guide open for automatic verification, or refresh and open **Options → Diagnostics**. If the worker is still unreachable, confirm that the mounted `config.yaml` contains `enableServerPlugins: true` and that `plugins/ChatQueue/index.mjs` exists in your plugins mount.
-
-**If the installer cannot be found**, check the installation scope and the volume destinations. The host folder can be named `./extension` or `./extensions` if it maps to `/home/node/app/public/scripts/extensions/third-party`. Keep the container path in the command. For a personal install, use your actual profile handle in place of `default-user`.
+Leave the guide open for [verification](#verify-the-installation).
 
 ### If automatic setup stops
 
-- **Other plugins present**. Review everything in `plugins/`. If you trust all of it, back up the active `./config/config.yaml`, change the existing `enableServerPlugins: false` line to `enableServerPlugins: true`, save and rerun the installer. Keep `backups.chat.checkIntegrity` enabled.
-- **Custom paths, startup arguments, environment overrides or read-only mounts**. Use [Manual setup](#manual-setup) with your hosting panel or server owner. Make changes at the source of the active configuration. A read-only container mount may still be editable from the host.
-- **Permission errors**. Run the installer as the account that owns the configuration. For a custom container user, use `docker compose exec --user UID:GID sillytavern node …` with the actual numeric IDs. Avoid broadening file permissions.
-- **Already installed on 1.10.2 or earlier**. Update Chat Queue in Extension Manager before copying the new command. Rerunning it can enable the worker even if the plugin files are already current.
+| Problem | Action |
+| --- | --- |
+| Worker unreachable | Check `enableServerPlugins: true` in the mounted configuration and confirm `plugins/ChatQueue/index.mjs` exists. Restart the service. |
+| Installer missing | Match the installation scope and profile. Check [volume destinations](#docker-folders). Keep the container path even if the host folder is named `extension`. |
+| Other plugins present | Review all plugins. If trusted, back up the active `./config/config.yaml`, set `enableServerPlugins: true` and rerun setup. |
+| Custom paths, startup overrides or read-only mounts | Use [manual setup](#manual-setup) on the host. Edit the active configuration. |
+| Permission denied | Run as the configuration owner. For a custom user, supply numeric IDs with `docker compose exec --user UID:GID sillytavern node …`. |
+| Installer from 1.10.2 or earlier | Update the browser extension and copy the new command. |
 
 [View the Docker setup guide](docker-setup.png)
 
 ## Manual setup
 
-Choose **Manual (no terminal)**. Use a file manager on the server or your hosting panel. You need access to the plugins folder, the active configuration file and a restart control. SillyTavern still uses its own Node.js runtime.
+Use a server file manager or hosting panel with access to files, configuration and restart controls.
 
 ### 1. Locate the files
 
-If you used Extension Manager, open the folder shown in the guide. You already have the matching server files.
+In **Manual (no terminal)**, open the folder shown for your installation.
 
 | Installation scope | Folder containing the server files |
 | --- | --- |
@@ -115,15 +115,15 @@ If you used Extension Manager, open the folder shown in the guide. You already h
 | All users, standard | `public/scripts/extensions/third-party/sillytavern-chat-queue/server/` |
 | All users, Docker host | `extensions/sillytavern-chat-queue/server/` in the default layout. Use your actual mount name. |
 
-The default profile is `default-user`. On a shared server, the owner should use their own trusted checkout or the matching release archive.
+Replace `<your-profile>` with your handle (default `default-user`).
 
-**Using the ZIP instead?** Download **Source code (zip)** from the [matching release](https://github.com/nguyenDalex/sillytavern-chat-queue/releases) and extract it. Open the extracted `sillytavern-chat-queue-<version>/` folder. Use the same version for both components. GitHub includes both `client/` and `server/` in this archive.
+Without Extension Manager, extract **Source code (zip)** from the [matching release](https://github.com/nguyenDalex/sillytavern-chat-queue/releases). Use `client/` and `server/` from the same archive.
 
 ### 2. Copy the files
 
-Create `plugins/ChatQueue/` and copy the **contents** of `server/` into it. If Extension Manager already installed the browser extension, skip the client copy. For a standalone ZIP install, copy the **contents** of `client/` into `public/scripts/extensions/third-party/ChatQueue/` or your Docker host’s `extensions/ChatQueue/`.
+Copy the **contents** of `server/` into `plugins/ChatQueue/`. For a standalone ZIP only, copy the contents of `client/` into `public/scripts/extensions/third-party/ChatQueue/` (Docker host `extensions/ChatQueue/`).
 
-Check the final paths. An extra `server/` or `client/` level prevents loading.
+Verify these paths before restarting.
 
 ```text
 plugins/ChatQueue/index.mjs
@@ -132,13 +132,13 @@ public/scripts/extensions/third-party/ChatQueue/manifest.json   (standalone clie
 
 ### 3. Enable and restart
 
-Back up the active `config.yaml` (usually `config/config.yaml` on Docker). Review every plugin in `plugins/` first. Change the existing `enableServerPlugins: false` line to `enableServerPlugins: true` if needed, keep `backups.chat.checkIntegrity` enabled and save the file. Restart SillyTavern or the container from your control panel. Leave the guide open for verification or refresh and check **Options → Diagnostics**. Check that the extension and plugin versions match.
+Back up the active `config.yaml` (usually `config/config.yaml` on Docker). After reviewing every plugin, set `enableServerPlugins: true` and keep `backups.chat.checkIntegrity` enabled. Save, restart SillyTavern and [verify both components](#verify-the-installation).
 
 [View the manual setup guide](manual-setup.png)
 
 ### Docker folders
 
-For a Compose project in `/silly`, the usual host destination is `/silly/plugins/ChatQueue/`. Follow your actual volume mappings. A host folder named `extension` works if it maps to the same container destination as `extensions` below.
+Check your Compose file. For example, in `/silly` these mappings place the plugin in `/silly/plugins/ChatQueue/`.
 
 ```yaml
 volumes:
@@ -161,13 +161,11 @@ Open **Options → Diagnostics** and select **Run checks**. Confirm that both ve
 
 ## Update or remove
 
-**Before upgrading from a version older than 1.9.0**, copy any cancelled drafts you want to keep. The first startup removes old history previews and cancelled draft text for all accounts. Existing recovery items without a deadline get the default 24-hour window. Rolling back the plugin cannot restore removed text.
+Finish pending jobs and back up your chats. **Upgrading from before 1.9.0?** Copy any cancelled drafts first. Startup removes cancelled text and old previews for all accounts. Recovery items without deadlines get 24 hours. Rollback cannot restore deleted text.
 
-Finish pending jobs and back up your chats. Chat Queue [compares the installed versions](usage.md#updating-the-server-plugin) locally. It does not check GitHub for new releases.
-
-1. In **Manage extensions**, update the browser extension and refresh SillyTavern. For a manual installation, use the matching source ZIP.
-2. If the queue shows **Server plugin update required**, choose **View update instructions**. Follow the method you used to install the plugin.
-3. Restart SillyTavern and [verify both versions](#verify-the-installation). If the browser extension is still older, refresh and check for a browser update.
+1. Update the browser extension in **Manage extensions** and refresh. For manual copies, download the matching source ZIP.
+2. If the server is older, select **View update instructions**. Use your original method below.
+3. Restart SillyTavern and [verify both versions](#verify-the-installation).
 
 ### Update by installation method
 
@@ -178,7 +176,10 @@ Finish pending jobs and back up your chats. Chat Queue [compares the installed v
 
 ## Uninstall or roll back
 
-Finish or cancel pending jobs and save any review text first. Use the **same installer path and component** you installed with. For **Standard and Docker Compose**, replace the final `--configure` with `--uninstall` or `--rollback`. Review the preview, type **yes** and restart. Use your original installation scope. The examples assume the default profile.
+Finish or cancel pending work and copy unsaved replies first. Use the original installer path, scope and component. Replace `--configure` with **one** option. Review the preview, type `yes` and restart. Examples use the default profile.
+
+- `--uninstall` removes the installed component.
+- `--rollback` restores the previous state. Rolling back a fresh install removes the component.
 
 ### Docker Compose commands
 
@@ -192,7 +193,7 @@ docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-
 docker compose exec sillytavern node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server --rollback
 ```
 
-For guided installs from 1.10.3 onward, rollback reads `config/.chat-queue-backups/`. Before the first guided change, older in-container records remain under `/home/node/app/backups/chat-queue/` if that directory survived container replacement. For installs made with the old host command, run that original command on the host with the appropriate option.
+Since 1.10.3, guided installs use `config/.chat-queue-backups/`. Older records may remain in `/home/node/app/backups/chat-queue/` until container replacement. For host installs, use the original host command.
 
 ### Standard commands
 
@@ -212,11 +213,12 @@ node ./data/default-user/extensions/sillytavern-chat-queue/install.mjs . server 
 
 ### ZIP and manual installations
 
-For a ZIP installed by command, run `node install.mjs "/path/to/SillyTavern" both --uninstall` or use `--rollback` instead. Use `client` or `server` for a single-component operation. Add `--dry-run` to preview any command. Review the terminal prompt, type **yes** to apply, then restart SillyTavern for server changes.
+For a command-line ZIP install, run `node install.mjs "/path/to/SillyTavern" both --uninstall` or substitute `--rollback`. Replace `both` with `client` or `server` for a single component.
+
+For manual copies, move the relevant `ChatQueue` folders outside the extension and plugin directories. Restore previous copies if needed, then restart.
 
 ### What changes
 
-- **Uninstall** preserves chats, the queue database and the shared server plugin switch. For a manager installation, remove the browser extension separately in **Manage extensions**, after running the server command. Removing only the browser extension leaves the worker running.
-- **Rollback** uses the newest available backup for the specified component from version 1.8.0 onward. Undoing a fresh installation removes the installed files. If setup changed the plugin switch, rollback restores that setting only when the configuration is unchanged and no other plugins would be affected. Later edits or an invalid backup stop the operation. The extension manager controls browser updates separately.
-- **Manual copies** without an installer marker are left alone. To remove them, move the corresponding `ChatQueue` directories outside the extension and plugin folders and restart.
-- Keep `backups/chat-queue/` and configuration backups private. Recovery restores program files and the setup change only. It leaves `data/_chat-queue/` intact, including any private prompts and replies. See [storage and access](usage.md#storage-and-access).
+- Uninstall preserves the current server plugin setting. Remove the browser extension in **Manage extensions** after removing the server plugin. Removing only the browser extension leaves the worker running.
+- Rollback uses the latest matching installer backup. It restores the plugin setting only if setup changed it, the configuration remains unchanged and no other plugins would be affected. Unexpected changes or invalid backups stop rollback.
+- Both operations preserve chats and `data/_chat-queue/`, including any unsaved text. Review [storage and access](usage.md#storage-and-access) before removing the plugin. Keep backups private.
