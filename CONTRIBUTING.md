@@ -1,5 +1,7 @@
 # Contributing to SillyTavern Chat Queue
 
+Please follow the [code of conduct](CODE_OF_CONDUCT.md) in issues, reviews and discussions.
+
 Work outside a live SillyTavern data directory. Use Node.js 22.13+ on the 22.x line, 24.x or 26.x. Run `npm test` from the repository root. Unit tests use temporary directories and mock models. They need no package installation or credentials.
 
 ## Before opening a pull request

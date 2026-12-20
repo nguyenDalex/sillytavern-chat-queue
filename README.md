@@ -69,4 +69,4 @@ The queue temporarily stores prompts, chat context and unsaved replies in plain 
 
 Choose **Options → Diagnostics → Run checks**. If setup fails, check [installation conflicts](docs/usage.md#installation-conflicts) and [diagnostic messages](docs/usage.md#queue-diagnostics). Review the diagnostics report before sharing it. Keep chat data, logs and database files private.
 
-[Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [AGPL-3.0 license](LICENSE) · [Author @nguyenDalex](https://github.com/nguyenDalex)
+[Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0 license](LICENSE) · [Author @nguyenDalex](https://github.com/nguyenDalex)
