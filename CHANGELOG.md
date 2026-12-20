@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Show both installed versions in the queue when they differ. Point users to the older component and skip model checks until the versions match.
+- Guide server owners through Standard, Docker Compose and manual updates. Offer copyable commands for recognized manager installs and clear the warning after verification.
+
 ## 1.12.0
 
 - Queue Chat Completion requests to saved private IPv4 addresses and single Docker service names. Check the destination for every request and block redirects on these connections.

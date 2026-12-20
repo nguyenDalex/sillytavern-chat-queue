@@ -710,6 +710,26 @@ dialog.cq-review .cq-select[aria-expanded='true'] {
     color: var(--cq-muted);
     max-width: 230px;
 }
+.cq-update {
+    background: color-mix(in srgb, var(--cq-warn) 8%, transparent);
+    border-block: 1px solid var(--cq-border);
+    padding: 12px 14px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.cq-update strong { color: var(--cq-warn); }
+.cq-versions {
+    margin: 2px 0 6px;
+    font-size: 13px;
+    color: var(--cq-muted);
+}
+.cq-update-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.cq-update-actions button { flex: auto; }
+.cq-update-status:not(:empty) { margin: 6px 0; }
 .cq-problem,
 .cq-notice:not(:empty) {
     color: var(--cq-warn);
@@ -895,6 +915,12 @@ dialog.cq-editor {
     #send_form:has(#cq-add:not([hidden])) #send_textarea {
         min-width: 0;
     }
+}
+#cq-menu:has(.cq-update:not([hidden])) {
+    overflow-y: auto;
+}
+#cq-menu:has(.cq-update:not([hidden])) > * {
+    flex-shrink: 0;
 }
 #cq-menu.cq-short {
     overflow-y: auto;

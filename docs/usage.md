@@ -24,7 +24,7 @@ After [installing the extension](../README.md#install), open **Set up Chat Queue
 - **[Docker Compose](../README.md#docker-compose)** — Run the copied command in your Compose folder. It uses Node.js inside SillyTavern. Review the files, backup location and proposed change to `enableServerPlugins`. Type **yes** to approve or press Enter to cancel. Setup keeps recovery files in the mounted `config/.chat-queue-backups/` folder. [Restart and verify](../README.md#3-restart-and-verify). For read-only mounts, custom startup settings or other plugins, see [Docker troubleshooting](../README.md#if-automatic-setup-stops).
 - **[Manual (no terminal)](../README.md#manual-setup)** — Copy the contents of the displayed `server/` folder into `plugins/ChatQueue/`. The matching GitHub source ZIP also includes these files. Only copy `client/` if you skipped Extension Manager. Review all plugins, set `enableServerPlugins: true` in the active `config.yaml`, save and restart from your hosting panel. Manual updates require copying the new plugin files again.
 
-If the browser blocks clipboard access, select the command and copy it manually. Leave the guide open during restart. It checks the server automatically every four seconds until the matching worker is ready or paused. You can also choose **Verify setup** to retry immediately. Closing the guide stops these checks. See [uninstall and rollback](../README.md#uninstall-or-roll-back) for recovery. Verification checks the worker without generating a reply. If the guide is closed, select the **!** circle and choose **Set up server plugin**. A version mismatch also shows this button in diagnostics. When installed, use **Setup guide** in **Options → Diagnostics** to reopen the instructions.
+If the browser blocks clipboard access, select the command and copy it manually. Leave the guide open during restart. It checks the server automatically every four seconds until the matching worker is ready or paused. You can also choose **Verify setup** to retry immediately. Closing the guide stops these checks. See [uninstall and rollback](../README.md#uninstall-or-roll-back) for recovery. Verification checks the worker without generating a reply. If the guide is closed, select the **!** circle and choose **Set up server plugin**. When installed, use **Setup guide** in **Options → Diagnostics** to reopen the instructions.
 
 ### Installation conflicts
 
@@ -54,12 +54,26 @@ Select the model, connect, let SillyTavern save the settings, then open **Option
 
 **Use a trusted, isolated network.** HTTP carries prompts, replies and any model API key in plaintext. A private address does not verify the model’s identity. [Read the network safeguards](../SECURITY.md#model-network-access).
 
+## Updating the server plugin
+
+Chat Queue compares the installed versions when SillyTavern loads and when you open the queue. A warning shows which component is behind. This check uses your own SillyTavern server and sends no model settings. It does not check GitHub for new releases.
+
+![Mobile queue showing a server plugin update warning and copy command button](update.png)
+
+1. Finish pending jobs and back up your chats. Update Chat Queue in **Manage extensions** and refresh. If the browser is behind the server, this may be all you need.
+2. If the server is behind, open the queue and select **View update instructions**. You can also reach it through **Options → Diagnostics**. Give the version numbers to the server owner if you lack admin access.
+3. For an Extension Manager install, select **Standard** or **Docker Compose** and **Copy update command**. Run it as the server owner from the SillyTavern folder or the Compose folder respectively. Check the Compose service name. Review the changes, type `yes` and restart SillyTavern. For a manual install, follow [the matching update method](../README.md#update-or-remove).
+4. Keep the guide open. It checks every four seconds while waiting for the matching worker. Refresh and sign in again if needed. In **Options → Diagnostics**, select **Run checks** to check the model once both versions match.
+
+If an older installation says **Choose a local HTTP Custom Chat Completion connection** for a Docker service such as `koboldcpp`, check **both** versions first. Docker service names and private IPv4 addresses require 1.12.0 or later on both sides. Two matching old versions will not trigger a mismatch warning.
+
 ## Queue diagnostics
 
 Select the numbered circle and choose **Options → Diagnostics**. Checks run the first time you open this tab. Switch back to **General** to continue editing queue options. Select **Run checks** to refresh the checks and your [storage summary](#storage-and-access). When the server plugin is offline, **Options** opens directly to **Diagnostics**.
 
 ![Queue diagnostics with the storage estimate, recovery window and history retention controls](diagnostics.png)
 
+- **Selected model unchecked** with a version warning means the model check was skipped until the browser and server versions match.
 - **Server plugin unreachable** can mean that the server component is missing, old or disabled, the session has expired, or SillyTavern cannot be reached. Confirm both components are installed, check `enableServerPlugins`, restart the server and refresh. If the circle itself is missing, check the browser extension installation first.
 - **Chat integrity disabled** means background writes are blocked. Enable `backups.chat.checkIntegrity` and restart. The database check reads your queue preferences. A paused worker can be resumed from the queue.
 - **Selected model listed** means SillyTavern’s model list included the current model. This check uses the saved local connection and sends no prompt. Some servers support generation without a model list. If you see **Unverified** or **Unlisted**, check the connection and model ID in SillyTavern.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { checks, clientVersion, reportText } from '../client/report.js';
+import { checks, clientVersion, reportText, versionGap } from '../client/report.js';
 import { duplicateClient, modelStatus, pluginVersion, registerHealth } from '../server/health.mjs';
 import { jobDetail } from '../server/index.mjs';
 
@@ -46,12 +46,26 @@ test('diagnostics give specific guidance for incompatible versions, integrity an
             .map((row) => row.hint)
             .join(' ');
     assert.match(hints({ version: '1.20.0' }), /1.19.x/);
-    assert.match(hints({ pluginVersion: '1.5.0' }), /Update both/);
+    assert.match(hints({ pluginVersion: '1.5.0' }), /Update the server plugin/);
     assert.match(hints({ integrity: false }), /checkIntegrity/);
     assert.match(hints({ database: false }), /permissions/);
     assert.match(hints({ sqlite: false }), /SQLite/);
     assert.match(hints({ http: false }), /local HTTP/);
     assert.match(hints({ model: 'unavailable' }), /models/);
+});
+
+test('version gaps take priority over misleading model errors in both directions', () => {
+    for (const old of ['1.9.0', '1.10.3']) {
+        assert.equal(versionGap(old).target, 'server');
+        const rows = checks({ pluginVersion: old, model: 'unsupported' });
+        assert.match(reportText(rows), /Selected model: Unchecked/);
+        assert.ok(!rows.some((row) => row.hint?.includes('Choose Chat Completion')));
+    }
+    assert.equal(versionGap('99.0.0').target, 'client');
+    assert.equal(versionGap('1.10.3 private'), null);
+    assert.equal(versionGap(clientVersion), null);
+    assert.equal(versionGap(null), null);
+    assert.match(reportText(checks({ pluginVersion, model: 'unsupported' })), /Selected model: Unsupported/);
 });
 
 test('health requires sign-in, reads account settings and handles closed storage', async () => {

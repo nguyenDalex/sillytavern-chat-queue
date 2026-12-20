@@ -1,19 +1,22 @@
 import { conflictWarnings } from './conflicts.js';
 import { actionButton, el, icon } from './dom.js';
-import { context, request, supportsQueue } from './integration.js';
-import { checks, clientVersion, reportText } from './report.js';
+import { readHealth } from './health.js';
+import { context, supportsQueue } from './integration.js';
+import { checks, clientVersion, reportText, versionGap } from './report.js';
 import { showSetup } from './setup.js';
 import { createStorage } from './storage.js';
 
 async function inspect() {
     const c = context();
     const { custom_url, custom_model } = c.chatCompletionSettings;
-    const body = supportsQueue(c) ? { custom: true, url: custom_url, model: custom_model } : {};
-    const health = await request('health', body).catch(() => null);
+    let health = await readHealth();
+    if (health?.pluginVersion === clientVersion && supportsQueue(c))
+        health = await readHealth({ custom: true, url: custom_url, model: custom_model });
     const warnings = await conflictWarnings(health);
     if (health)
         return {
             rows: checks(health),
+            gap: versionGap(health.pluginVersion),
             warnings,
             matches: health.pluginVersion === clientVersion,
             available: health.database,
@@ -111,11 +114,11 @@ export function createDiagnostics(dialog, panel, onChange) {
         preview.reset();
         status.textContent = 'Checking installation and model list…';
         list.replaceChildren();
-        const { rows, matches, available, warnings } = await inspect();
+        const { rows, matches, available, warnings, gap } = await inspect();
         if (!dialog.open) return;
         preview.reset(rows);
         setup.hidden = false;
-        const title = matches ? 'Setup guide' : 'Set up server plugin';
+        const title = gap ? 'View update instructions' : matches ? 'Setup guide' : 'Set up server plugin';
         setup.textContent = setup.title = title;
         setup.setAttribute('aria-label', title);
         for (const warning of warnings) list.append(el('div', 'cq-conflict', warning));

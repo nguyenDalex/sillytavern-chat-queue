@@ -230,7 +230,11 @@ With the queue running, open a disposable saved character chat, type a short mes
 
 **Before upgrading from a version older than 1.9.0**, copy any cancelled drafts you want to keep. The first startup removes old history previews and cancelled draft text for all accounts. Existing recovery items without a deadline get the default 24-hour window. Rolling back the plugin cannot restore removed text.
 
-Wait for the queue to finish and back up your chats before updating.
+Wait for the queue to finish and back up your chats before updating. **Manage extensions updates the browser copy.** The server owner must also update the running plugin and restart SillyTavern. Chat Queue checks the two installed versions locally. It never downloads updates or runs the installer from the browser.
+
+**Server plugin update required** — Open the queue circle and choose **View update instructions**. Administrators with a recognized Extension Manager installation can also choose **Copy update command** and pick **Standard** or **Docker Compose**. Run the command in the folder shown in the guide, review the preview, type `yes` and restart. Leave the guide open for automatic verification. [See the mobile update prompt](docs/usage.md#updating-the-server-plugin).
+
+**Browser extension update required** — Refresh first. If the server is still newer, update the browser extension in **Manage extensions** or replace the manual browser copy with the matching release. Refresh again.
 
 - **Standard or Docker Compose** — Update the browser files in **Manage extensions**. Rerun the [Standard](#standard) or [Compose](#docker-compose) server command, restart and refresh. Check both versions in **Options → Diagnostics**.
 - **Manual copies** — Update the browser extension in the manager or download the matching GitHub source ZIP. Stop SillyTavern, move the old manually copied folders outside the plugin and extension directories, and repeat [Manual setup](#manual-setup). Keep the old copies for manual rollback. Updating the browser alone leaves the copied server files at their previous version.

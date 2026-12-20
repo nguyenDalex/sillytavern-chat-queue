@@ -2,6 +2,8 @@ import { queueOptions } from './queue-options.js';
 import { createSchedule } from './schedule.js';
 import { createQueueButton } from './swipe-options.js';
 import { actionButton, button, el, icon, iconButton } from './dom.js';
+import { readHealth } from './health.js';
+import { createUpdateNotice } from './updates.js';
 import { bindQueueInput } from './input.js';
 import { active, canQueueWithEnter, composer, supportsQueue, swipeTarget } from './integration.js';
 import { createJobList } from './list.js';
@@ -103,7 +105,21 @@ export function createPanel(handlers) {
     const footer = el('div', 'cq-footer');
     const options = button('cq-link', 'Queue options', 'sliders', 'Options');
     footer.append(setting, options);
-    panel.append(header, feedback, list, footer);
+    let updateTitle;
+    let queueAlert = false;
+    function updateBadge() {
+        badge.classList.toggle('cq-alert', queueAlert || !!updateTitle);
+        badge.title = ['Chat queue', updateTitle, summary.textContent, eta.textContent]
+            .filter(Boolean)
+            .join(' · ');
+        badge.setAttribute('aria-label', badge.title);
+    }
+    const notice = createUpdateNotice((title) => {
+        updateTitle = title;
+        updateBadge();
+    });
+    panel.append(header, notice, feedback, list, footer);
+    readHealth();
     document.body.append(panel);
     function position() {
         if (panel.hidden) return;
@@ -131,6 +147,7 @@ export function createPanel(handlers) {
         badge.setAttribute('aria-expanded', String(show));
         if (show) {
             position();
+            readHealth();
             handlers.refresh();
         }
     }
@@ -149,13 +166,12 @@ export function createPanel(handlers) {
         count.textContent = offline ? '!' : String(live.length);
         badge.classList.toggle('cq-on', live.length > 0);
         badge.classList.toggle('cq-busy', !!running);
-        badge.classList.toggle('cq-alert', !!needs.length || offline);
+        queueAlert = !!needs.length || offline;
 
         summary.classList.toggle('cq-done', complete);
         if (summary.textContent !== view.summary) summary.textContent = view.summary;
         if (eta.textContent !== view.eta) eta.textContent = view.eta;
-        badge.title = ['Chat queue', summary.textContent, view.eta].filter(Boolean).join(' · ');
-        badge.setAttribute('aria-label', badge.title);
+        updateBadge();
         const verb = paused ? 'Resume' : 'Pause';
         if (pause.textContent !== verb) pause.replaceChildren(icon(paused ? 'play' : 'pause'), verb);
         pause.title = paused

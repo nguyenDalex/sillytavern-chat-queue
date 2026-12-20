@@ -1,5 +1,29 @@
 export const clientVersion = '1.12.0';
 const version = (value) => (typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(value) ? value : null);
+// Compare numeric release components, including transitions like 1.9 → 1.10.
+export function versionGap(value) {
+    const plugin = version(value);
+    if (!plugin || plugin === clientVersion) return null;
+    const server = plugin.split('.').map(Number);
+    const client = clientVersion.split('.').map(Number);
+    const index = client.findIndex((part, i) => part !== server[i]);
+    if (index < 0) return null;
+    const versions = 'Extension ' + clientVersion + ' · Server ' + plugin;
+    return client[index] > server[index]
+        ? {
+              target: 'server',
+              versions,
+              title: 'Server plugin update required',
+              hint: 'Update the server plugin to match the extension, then restart SillyTavern and run checks again.',
+          }
+        : {
+              target: 'client',
+              versions,
+              title: 'Browser extension update required',
+              hint: 'Refresh this page. If the versions still differ, update Chat Queue in Manage extensions and refresh again.',
+          };
+}
+
 const models = new Map([
     ['available', ['Listed']],
     ['missing', ['No model', 'Choose a model in API Connections.']],
@@ -37,15 +61,14 @@ export function checks(health, fallbackVersion) {
     const add = (label, value, hint) => rows.push({ label, value, hint });
     add('Extension', clientVersion);
     const plugin = version(health?.pluginVersion);
+    const gap = versionGap(plugin);
     const st = version(health?.version) ?? version(fallbackVersion);
     add(
         'Server plugin',
         plugin ?? 'Unreachable',
         !plugin
             ? 'Install both components, set enableServerPlugins to true in config.yaml, restart SillyTavern and sign in again.'
-            : plugin !== clientVersion
-              ? 'Update both components, restart and refresh.'
-              : undefined
+            : gap?.hint
     );
     add('SillyTavern', st ?? 'Unknown', st && !st.startsWith('1.19.') ? 'Use SillyTavern 1.19.x.' : undefined);
     if (!plugin) return rows;
@@ -83,7 +106,7 @@ export function checks(health, fallbackVersion) {
     if (health.worker === 'paused') add('Background worker', 'Paused');
     else if (health.worker === 'ready') add('Background worker', 'Ready');
     else add('Background worker', 'Stopped', 'Check the SillyTavern startup log.');
-    add('Selected model', ...(models.get(health.model) ?? ['Unchecked']));
+    add('Selected model', ...(gap ? ['Unchecked'] : (models.get(health.model) ?? ['Unchecked'])));
     return rows;
 }
 

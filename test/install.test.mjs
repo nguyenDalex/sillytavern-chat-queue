@@ -96,6 +96,10 @@ test('setup checks version and worker readiness independently of model selection
     };
     assert.equal(setupResult(null).install, true);
     assert.equal(setupResult({ ...ready, pluginVersion: '1.6.3' }).install, true);
+    const newer = setupResult({ ...ready, pluginVersion: '99.1.0' });
+    assert.equal(newer.install, false);
+    assert.match(newer.message, /Manage extensions/);
+    assert.ok(!setupResult({ ...ready, pluginVersion: 'invalid' }).ready);
     assert.ok(setupResult(ready).ready);
     assert.ok(setupResult({ ...ready, worker: 'paused' }).ready);
     for (const failure of [

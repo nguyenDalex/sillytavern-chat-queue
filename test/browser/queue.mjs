@@ -767,6 +767,77 @@ test(
 );
 
 test(
+    'version mismatch guides a mobile manager update without misdiagnosing the model',
+    { timeout: 80000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { manager: true });
+        const installed = await managerInstall(browser, site, 'Install just for me');
+        const command = await installed.dialog.locator('code').textContent();
+        await installed.page.close();
+        await site.stop();
+        execFileSync(process.execPath, command.split(' ').slice(1), {
+            cwd: site.root,
+            stdio: 'pipe',
+            input: 'yes\n',
+        });
+        await site.start(true);
+        const page = await open(browser, site.url, true);
+        await select(page, examples[0]);
+        await page.setViewportSize({ width: 320, height: 650 });
+        const health = '**/api/plugins/chat-queue/health';
+        const bodies = [];
+        const version = '1.10.3';
+        await page.route(health, (route) => {
+            bodies.push(route.request().postDataJSON());
+            return route.fulfill({
+                json: { pluginVersion: version, worker: 'ready', model: 'unsupported', database: true },
+            });
+        });
+        const badge = page.locator('#cq-badge');
+        await badge.tap();
+        const menu = page.locator('#cq-menu');
+        const notice = menu.locator('.cq-update');
+        await notice.getByText('Server plugin update required').waitFor();
+        await notice.getByText('Extension ' + clientVersion + ' · Server 1.10.3').waitFor();
+        await capture(menu, 'update');
+        await notice.getByText('Copy update command').tap();
+        assert.ok(await menu.evaluate((d) => d.scrollWidth <= d.clientWidth));
+        await notice.getByText('Docker Compose').tap();
+        await notice.getByText(/^Copied/).waitFor();
+        assert.equal(await page.evaluate(() => window.copied), 'docker compose exec sillytavern ' + command);
+        await notice.getByText('View update instructions').tap();
+        const guide = page.locator('dialog.cq-setup');
+        await guide.getByText('docker compose restart sillytavern').waitFor();
+        assert.ok(await guide.evaluate((d) => d.scrollWidth <= d.clientWidth));
+        await pickOption(guide.getByRole('combobox'), 'manual');
+        await guide.getByText('2. Replace the server files').waitFor();
+        await guide.getByRole('button', { name: 'Close setup' }).tap();
+        await menu.getByRole('button', { name: 'Queue options' }).tap();
+        await page.getByRole('tab', { name: 'Diagnostics' }).tap();
+        const options = page.locator('dialog.cq-tabbed');
+        await options.getByText('Unchecked', { exact: true }).waitFor();
+        assert.doesNotMatch(await options.innerText(), /Unsupported|Choose Chat Completion/);
+        await options.getByText('View update instructions').tap();
+        await guide.getByText('1. Update the server plugin').waitFor();
+        assert.ok(bodies.length >= 4);
+        assert.ok(bodies.every((body) => Object.keys(body).length === 0));
+        await page.unroute(health);
+        await guide.getByText(/Setup complete/).waitFor();
+        await guide.getByRole('button', { name: 'Done' }).tap();
+        await notice.waitFor({ state: 'hidden' });
+        await menu.getByRole('button', { name: 'Close queue' }).tap();
+        await page.route(health, (route) => route.fulfill({ json: { pluginVersion: '99.0.0' } }));
+        await badge.tap();
+        await notice.getByText('Browser extension update required').waitFor();
+        assert.match(await notice.innerText(), /Manage extensions/);
+        assert.equal(await notice.getByRole('button').count(), 0);
+        assert.equal(site.calls.length, 0);
+    }
+);
+
+test(
     'global manager install protects other plugins, integrity and malformed configuration',
     { timeout: 70000 },
     async (t) => {

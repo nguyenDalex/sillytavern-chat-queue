@@ -3,13 +3,13 @@ import { extensionTypes } from '/scripts/extensions.js';
 import { getCurrentUserHandle, isAdmin } from '/scripts/user.js';
 import { actionButton, el, icon, iconButton } from './dom.js';
 import { selectField } from './select.js';
-import { request } from './integration.js';
-import { clientVersion } from './report.js';
+import { readHealth } from './health.js';
+import { clientVersion, versionGap } from './report.js';
 import { installCommand, managerPath, repository, setupResult } from './setup-plan.js';
 
 const project = 'https://github.com/nguyenDalex/' + repository;
 
-function manualSteps(source, scope) {
+function manualSteps(source, scope, updating) {
     const archive = el('a', 'cq-source-link', 'GitHub source ZIP · v' + clientVersion);
     archive.href = project + '/archive/refs/tags/v' + clientVersion + '.zip';
     archive.target = '_blank';
@@ -33,6 +33,20 @@ function manualSteps(source, scope) {
         steps.push(
             el('div', '', 'Extract the matching ZIP and open server/. The browser extension is already installed.')
         );
+    }
+    if (updating) {
+        steps.push(
+            archive,
+            el('strong', '', '2. Replace the server files'),
+            el(
+                'div',
+                '',
+                'Stop SillyTavern. Move the old ChatQueue folder outside plugins/ as a backup. Copy the contents of server/ into a new plugins/ChatQueue/ folder. On Docker, use the mounted plugins folder.'
+            ),
+            el('code', 'cq-command', 'plugins/ChatQueue/index.mjs'),
+            el('strong', '', '3. Restart SillyTavern from your server or hosting panel.')
+        );
+        return steps;
     }
     steps.push(
         archive,
@@ -64,12 +78,17 @@ function manualSteps(source, scope) {
     return steps;
 }
 
-function instructions() {
-    const section = el('div', 'cq-setup-steps');
+export function installation() {
     const admin = isAdmin();
     const scope = new URL(import.meta.url).pathname.endsWith('/' + repository + '/client/setup.js')
         ? extensionTypes['third-party/' + repository]
         : null;
+    return { admin, scope, handle: getCurrentUserHandle() };
+}
+
+function instructions(updating, preferredLayout) {
+    const section = el('div', 'cq-setup-steps');
+    const { admin, scope, handle } = installation();
     if (!admin) {
         section.append(
             el('strong', '', 'Ask your server administrator'),
@@ -81,7 +100,14 @@ function instructions() {
         );
         return section;
     }
-    const handle = getCurrentUserHandle();
+    if (updating)
+        section.append(
+            el(
+                'div',
+                '',
+                'Let the queue finish and back up your chats first. Use the same installation method as before.'
+            )
+        );
     const source = managerPath(scope, handle);
     const { label: picker, select: layout } = selectField(
         'Installation type',
@@ -90,13 +116,13 @@ function instructions() {
             ['docker', 'Docker Compose'],
             ['manual', 'Manual (no terminal)'],
         ],
-        source ? 'native' : 'manual'
+        source ? preferredLayout : 'manual'
     );
     const body = el('div', 'cq-setup-body');
     section.append(picker, body);
     const directions = el('div', '');
     const code = el('code', 'cq-command');
-    const copy = actionButton('Copy command', { glyph: 'copy' });
+    const copy = actionButton(updating ? 'Copy update command' : 'Copy command', { glyph: 'copy' });
     const notice = el('span', 'cq-diag-note');
     notice.setAttribute('role', 'status');
     copy.onclick = async () => {
@@ -124,7 +150,7 @@ function instructions() {
     );
     function updateLayout() {
         if (layout.value === 'manual') {
-            body.replaceChildren(...manualSteps(source, scope), verifyNote);
+            body.replaceChildren(...manualSteps(source, scope, updating), verifyNote);
             return;
         }
         const docker = layout.value === 'docker';
@@ -152,7 +178,7 @@ function instructions() {
             ? 'Run from the same Compose folder after installation.'
             : 'Restart SillyTavern as usual.';
         body.replaceChildren(
-            el('strong', '', '1. Install the server plugin'),
+            el('strong', '', updating ? '1. Update the server plugin' : '1. Install the server plugin'),
             directions,
             code,
             row,
@@ -177,17 +203,19 @@ function instructions() {
     return section;
 }
 
-export function showSetup(showGuide = false) {
+export function showSetup(showGuide = false, preferredLayout = 'native') {
     if (document.querySelector('dialog.cq-setup[open]')) return;
     const dialog = el('dialog', 'cq-review cq-diagnostics cq-setup');
     dialog.setAttribute('aria-label', 'Set up Chat Queue');
     const header = el('div', 'cq-diag-line');
     const close = iconButton('Close setup', 'xmark');
     close.onclick = () => dialog.close();
-    header.append(el('strong', '', 'Set up Chat Queue'), close);
+    const title = el('strong', '', 'Set up Chat Queue');
+    header.append(title, close);
     const installed = el('div', 'cq-installed');
     installed.append(icon('circle-check'), 'Extension installed · ' + clientVersion);
-    const steps = instructions();
+    const steps = el('div', '');
+    let mode;
     const conflicts = el('div', 'cq-conflict');
     conflicts.hidden = true;
     const status = el('div', 'cq-setup-status');
@@ -209,10 +237,27 @@ export function showSetup(showGuide = false) {
             status.hidden = false;
             status.textContent = 'Checking the server plugin…';
         }
-        const health = await request('health').catch(() => null);
+        const health = await readHealth();
         if (!dialog.open) return;
         const result = setupResult(health);
-        steps.hidden = !result.install && showGuide !== true;
+        const gap = versionGap(health?.pluginVersion);
+        // Preserve the selected method while the server is restarting.
+        const nextMode = health ? (gap?.target ?? 'setup') : (mode ?? 'setup');
+        if (mode !== nextMode) {
+            mode = nextMode;
+            const updating = mode !== 'setup';
+            title.textContent = gap?.title ?? 'Set up Chat Queue';
+            dialog.setAttribute('aria-label', title.textContent);
+            guide.textContent = updating ? 'Update guide' : 'Installation guide';
+            guide.href = project + (updating ? '#update-or-remove' : '#install');
+            privacy.hidden = updating;
+            if (mode === 'client') steps.replaceChildren();
+            else steps.replaceChildren(instructions(updating, preferredLayout));
+        }
+        if (gap) installed.textContent = gap.versions;
+        else if (health) installed.replaceChildren(icon('circle-check'), 'Extension installed · ' + clientVersion);
+        if (gap) showGuide = false;
+        steps.hidden = mode === 'client' || (!result.install && showGuide !== true);
         if (manual || !checked || result.ready) {
             const warnings = await conflictWarnings(health);
             if (!dialog.open) return;
