@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.12.1
 
 - Show both installed versions in the queue when they differ. Point users to the older component and skip model checks until the versions match.
 - Guide server owners through Standard, Docker Compose and manual updates. Offer copyable commands for recognized manager installs and clear the warning after verification.
