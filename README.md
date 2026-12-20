@@ -6,7 +6,7 @@ Queue messages across character chats, close your browser and come back to saved
 
 [Install](#install) · [Update](#update-or-remove) · [Using the queue](#using-the-queue) · [Privacy](#where-your-chats-go) · [Requirements](#requirements) · [User guide](docs/usage.md) · [Troubleshooting](docs/usage.md#queue-diagnostics) · [Changelog](CHANGELOG.md)
 
-![Queue three chats, close the browser, browse saved replies and request extra swipes and retry selected jobs](docs/demo.gif)
+![Queue chats, close the browser and return to saved replies. Choose extra swipes, use the mobile menu and retry selected jobs.](docs/demo.gif)
 
 [Desktop queue](docs/queue.png) · [Mobile queue](docs/mobile.png) · [Paused queue](docs/paused.png) · [History](docs/history.png) · [Clear history tooltip](docs/mobile-info.png)
 
