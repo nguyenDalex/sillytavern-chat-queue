@@ -147,7 +147,7 @@ async function choose(page, item, count, touch = false) {
 test('queue runs across three native chats after Chromium exits', { timeout: 100000 }, async (t) => {
     let browser = await chromium.launch();
     t.after(() => browser.close());
-    const site = await fixture(t, browser);
+    const site = await fixture(t, browser, { stream: true });
     const page = await open(browser, site.url);
     await select(page, examples[0]);
     await page.locator('#cq-badge').click();
@@ -300,6 +300,7 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     site.release();
     await until(() => examples.every((item) => site.rows(item).length === 4), 'all three saved pairs');
     assert.equal(site.calls.length, 6);
+    assert.ok(site.calls.every((request) => request.stream));
     for (const item of examples) {
         const rows = site.rows(item);
         assert.equal(rows[2].mes, item[3]);

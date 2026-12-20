@@ -289,69 +289,6 @@ test('a stopped job cannot save late output and a restart flags unfinished work'
     await next.close();
 });
 
-test('handles split UTF-8 streaming chunks and refuses a disconnected partial reply', async () => {
-    const source = 'data: {"choices":[{"delta":{"content":"hello 🌙"}}]}\r\n\n';
-    const end = 'data: {"choices":[{"finish_reason":"length"}]}\n\ndata: [DONE]\n';
-    const chunks = new ReadableStream({
-        start(c) {
-            for (const b of Buffer.from(source + end)) c.enqueue(Uint8Array.of(b));
-            c.close();
-        },
-    });
-    const response = await parseReply(new Response(chunks), true, () => {});
-    assert.equal(response.reply, 'hello 🌙');
-    assert.equal(response.finish, 'length');
-    await assert.rejects(
-        parseReply(new Response(source), true, () => {}),
-        /did not finish/
-    );
-});
-
-test('KoboldCpp empty tool lists allow ordinary replies and streamed text', async () => {
-    const message = { role: 'assistant', content: 'Hello', tool_calls: [], function_call: null };
-    const json = JSON.stringify({ choices: [{ message, finish_reason: 'stop' }] });
-    const events = [
-        { delta: { role: 'assistant', tool_calls: [] } },
-        { delta: { content: 'Hel', tool_calls: null } },
-        { delta: { content: 'lo', tool_calls: [] }, finish_reason: 'stop' },
-    ].map((choice) => 'data: ' + JSON.stringify({ choices: [choice] }) + '\n\n');
-    for (const [body, stream] of [
-        [json, false],
-        [events.join('') + 'data: [DONE]\n\n', true],
-    ]) {
-        const parsed = await parseReply(new Response(body), stream, () => {});
-        assert.deepEqual(parsed, { reply: 'Hello', reasoning: '', finish: 'stop' });
-    }
-});
-
-test('tool requests and fragments reject even partial text, without exposing tool arguments', async () => {
-    for (const extra of [
-        { tool_calls: [{ function: { name: 'example', arguments: 'private' } }] },
-        { tool_calls: [{ index: 0 }] },
-        { tool_calls: {} },
-        { function_call: { name: 'example' }, tool_calls: [] },
-        { finish_reason: 'tool_calls', tool_calls: [] },
-        { finish_reason: 'function_call' },
-    ]) {
-        const { finish_reason = 'stop', ...fields } = extra;
-        for (const stream of [false, true]) {
-            const part = stream ? 'delta' : 'message';
-            const json = JSON.stringify({
-                choices: [{ [part]: { content: 'partial', ...fields }, finish_reason }],
-            });
-            const body = stream ? 'data: ' + json + '\n\ndata: [DONE]\n' : json;
-            await assert.rejects(
-                parseReply(new Response(body), stream, () => {}),
-                (error) => {
-                    assert.match(error.message, /Use SillyTavern’s Send button/);
-                    assert.doesNotMatch(error.message, /private/);
-                    return true;
-                }
-            );
-        }
-    }
-});
-
 test('connection and header changes cannot redirect a captured local request', () => {
     const url = 'http://host.docker.internal:8080/v1';
     const data = {
@@ -1068,6 +1005,33 @@ test('refusals are manual by default and partial streams never qualify for retri
     await q.work;
     assert.equal(q.get('alice', 'b').state, 'failed');
     assert.equal(q.get('alice', 'b').retryAt, undefined);
+});
+
+test('a late tool request fails only its own job and the next text reply saves normally', async (t) => {
+    const saved = [];
+    const { q } = fixture(t, {
+        generate({ id }) {
+            const delta = id === 'tool' ? { tool_calls: [{ index: 0 }] } : { tool_calls: [] };
+            const frames = [{ content: 'text' }, delta].map(
+                (part) => 'data: ' + JSON.stringify({ choices: [{ delta: part }] })
+            );
+            return parseReply(new Response([...frames, 'data: [DONE]'].join('\n\n')), true, () => {});
+        },
+        save(item) {
+            saved.push(item.id);
+            return 'new';
+        },
+    });
+    options(q, false, true);
+    q.add(job('tool'));
+    q.add(job('plain'));
+    await q.work;
+    const failed = q.get('alice', 'tool');
+    assert.equal(failed.state, 'failed');
+    assert.equal(failed.retryAt, undefined);
+    assert.match(failed.error, /Send button/);
+    assert.equal(q.get('alice', 'plain').state, 'completed');
+    assert.deepEqual(saved, ['plain']);
 });
 
 test('turning off retries before a retry is due keeps the prompt for manual recovery', async (t) => {

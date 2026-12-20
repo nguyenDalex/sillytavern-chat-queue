@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Accept ordinary KoboldCpp replies containing an empty `tool_calls` list. When a model actually requests a tool, the queue directs you to SillyTavern’s Send button.
+- Accept ordinary text replies when an OpenAI-compatible server returns empty tool metadata, including `tool_calls: []` from KoboldCpp and some vLLM versions.
+- Read text blocks and complete JSON replies from servers that ignore the streaming setting. Keep reasoning separate from the visible reply.
+- Stop a job if a tool request arrives mid-reply. The queue leaves that partial reply out of the chat and moves on to the next job.
 
 ## 1.12.1
 

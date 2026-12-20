@@ -247,4 +247,8 @@ Tested on SillyTavern 1.19.1 on native Node.js and in a single Docker container 
 
 This version handles ordinary text turns in saved one-to-one chats. It supports HTTP on SillyTavern’s local IPv4 port and [local, LAN and Docker model connections](#model-connections). The custom endpoint must match the one saved in SillyTavern. Standard sampling settings and the single custom body option `reasoning_effort` are supported. Streaming shows elapsed time and character counts. Non-streaming replies show elapsed time until the response arrives.
 
+**Reply formats.** The queue accepts a text string or a list of text blocks in a Chat Completion. It also accepts a complete JSON reply when the server ignores the streaming setting. The character count may stay at zero until that reply arrives. Empty tool lists such as `tool_calls: []` are normal. The queue keeps reasoning fields separate and only saves them when reasoning is enabled.
+
+**If the model requests a tool**, open the chat and use SillyTavern’s native **Send** button. The queue cannot execute tools. It discards the incomplete reply, marks the job as failed and continues with the next job. Previously saved swipes remain in the chat. If an older plugin shows “Tool calls require a foreground chat” for plain text, [update both components](#updating-the-server-plugin) and retry the failed item.
+
 Use foreground generation for groups, attachments, commands, tools, custom headers, proxies or custom prompt transformations. Dry runs skip extension generation interceptors. Background replies do not run browser-only output filters, post-generation macros or message-received automations. Keep other background-generation extensions disabled to avoid competing behavior.

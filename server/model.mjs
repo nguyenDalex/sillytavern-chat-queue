@@ -1,8 +1,10 @@
 import { Problem } from './chat.mjs';
 import { endpoint } from './endpoint.mjs';
 import { withEndpoint } from './relay.mjs';
+import { parseReply, Refused } from './reply.mjs';
 
-const MAX_BYTES = 32 * 1024 * 1024;
+export { parseReply, Refused };
+
 const fail = (reason) => {
     throw new Problem(reason);
 };
@@ -100,84 +102,6 @@ export function withMessage(job, text) {
     };
     const payload = capture({ ...job.payload, messages }, job.payload.custom_url);
     return { ...job, message, payload };
-}
-
-// Only explicit refusals before generation are safe to repeat. A timeout,
-// broken stream or generic gateway failure can have an unknown outcome.
-export class Refused extends Problem {
-    constructor() {
-        super('The model connection was refused or busy. Check the model and retry.');
-    }
-}
-
-export async function parseReply(response, stream, progress) {
-    if (response.status === 429 || response.status === 503) throw new Refused();
-    if (response.status === 502) {
-        const data = await response.json().catch(() => null);
-        if (data?.error?.code === 'ECONNREFUSED') throw new Refused();
-    }
-    if (!response.ok) fail('SillyTavern returned HTTP ' + response.status + '. Check your connection and retry.');
-    let reply = '',
-        reasoning = '',
-        finish = '',
-        tail = '',
-        bytes = 0;
-    const decoder = new TextDecoder();
-    function accept(obj) {
-        if (
-            !stream &&
-            obj.quota_error === false &&
-            ['Service Unavailable', 'Too Many Requests'].includes(obj.error?.message)
-        )
-            throw new Refused();
-        if (obj.error) fail('The model reported an error. Check the connection and retry.');
-        const choice = obj.choices?.[0];
-        if (!choice) return;
-        const part = choice.delta ?? choice.message;
-        // KoboldCpp includes tool_calls: [] on ordinary text replies.
-        const calls = part?.tool_calls;
-        if (
-            (calls != null && (!Array.isArray(calls) || calls.length > 0)) ||
-            part?.function_call != null ||
-            choice.finish_reason === 'tool_calls' ||
-            choice.finish_reason === 'function_call'
-        ) {
-            fail('The model requested a tool. Use SillyTavern’s Send button to handle tools in the open chat.');
-        }
-        if (typeof part?.content === 'string') reply += part.content;
-        const thoughts = part?.reasoning_content ?? part?.reasoning;
-        if (typeof thoughts === 'string') reasoning += thoughts;
-        if (choice.finish_reason) finish = choice.finish_reason;
-    }
-    let ended = false;
-    function line(value) {
-        if (!value.startsWith('data:')) return;
-        const data = value.slice(5).trim();
-        if (data === '[DONE]') {
-            ended = true;
-            return;
-        }
-        if (data) accept(JSON.parse(data));
-    }
-    for await (const chunk of response.body) {
-        bytes += chunk.length;
-        if (bytes > MAX_BYTES) fail('Response exceeded the queue size limit.');
-        tail += decoder.decode(chunk, { stream: true });
-        if (stream) {
-            const lines = tail.split('\n');
-            tail = lines.pop();
-            for (const value of lines) line(value);
-        }
-        progress({ chars: reply.length, bytes });
-    }
-    tail += decoder.decode();
-    if (stream) line(tail);
-    else accept(JSON.parse(tail));
-    if (!finish && ended) finish = 'stop';
-    if (!['stop', 'end_turn', 'eos', 'length', 'max_tokens'].includes(finish) || !reply.trim()) {
-        fail('The model did not finish a text reply. Retry when ready.');
-    }
-    return { reply: reply.trim(), reasoning: reasoning.trim(), finish };
 }
 
 export function session(req) {

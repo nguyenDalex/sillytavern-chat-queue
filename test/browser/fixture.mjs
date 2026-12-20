@@ -86,7 +86,7 @@ function managerEnvironment(root) {
 export async function fixture(
     t,
     browser,
-    { integrity = true, manager = false, busyOnce = false, unanswered = false } = {}
+    { integrity = true, manager = false, busyOnce = false, unanswered = false, stream = false } = {}
 ) {
     if (!process.env.ST_DIR)
         throw Error('Set ST_DIR to a clean SillyTavern 1.19.1 checkout with dependencies installed.');
@@ -135,21 +135,18 @@ export async function fixture(
         const i = calls.push(JSON.parse(body)) - 1;
         if (busyOnce && i === 0) return res.writeHead(503).end(JSON.stringify({ error: 'Busy' }));
         await gate.promise;
-        res.end(
-            JSON.stringify({
-                choices: [
-                    {
-                        // Exercise KoboldCpp’s empty tool list on the first generation.
-                        message: {
-                            role: 'assistant',
-                            content: answers[i],
-                            ...(i === 0 ? { tool_calls: [] } : {}),
-                        },
-                        finish_reason: 'stop',
-                    },
-                ],
-            })
-        );
+        // Some servers ignore stream=true and send one complete JSON object.
+        if (!calls[i].stream || i === 0) {
+            const message = { role: 'assistant', content: answers[i], tool_calls: [] };
+            return res.end(JSON.stringify({ choices: [{ message, finish_reason: 'stop' }] }));
+        }
+        res.setHeader('Content-Type', 'text/event-stream');
+        const send = (choices) => res.write('data: ' + JSON.stringify({ choices }) + '\n\n');
+        send([{ delta: { role: 'assistant', content: null, tool_calls: [] } }]);
+        send([{ delta: { content: [{ type: 'text', text: answers[i] }], tool_calls: null } }]);
+        send([{ delta: {}, finish_reason: 'stop' }]);
+        send([]);
+        res.end('data: [DONE]\n\n');
     });
     const modelPort = await listen(api);
     t.after(() => {
@@ -179,7 +176,7 @@ export async function fixture(
         chat_completion_source: 'custom',
         custom_url: 'http://127.0.0.1:' + modelPort + '/v1',
         custom_model: 'Local demo',
-        stream_openai: false,
+        stream_openai: stream,
     });
     fs.mkdirSync(path.join(profile, 'characters'), { recursive: true });
     fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings));

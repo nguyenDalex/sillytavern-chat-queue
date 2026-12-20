@@ -151,7 +151,8 @@ test('generation uses a single-use loopback route and only forwards the model au
         let raw = '';
         for await (const chunk of req) raw += chunk;
         assert.deepEqual(JSON.parse(raw), data.messages);
-        res.end(JSON.stringify({ choices: [{ message: { content: 'reply' }, finish_reason: 'stop' }] }));
+        const message = { content: 'reply', thinking: 'private reasoning', tool_calls: [] };
+        res.end(JSON.stringify({ choices: [{ message, finish_reason: 'stop' }] }));
     });
     const send = globalThis.fetch;
     let dest;
@@ -173,6 +174,7 @@ test('generation uses a single-use loopback route and only forwards the model au
     const payload = { ...data, custom_url: base };
     const result = await generate(payload, connection, AbortSignal.timeout(5000), () => {});
     assert.equal(result.reply, 'reply');
+    assert.equal(result.reasoning, '');
     assert.equal(payload.custom_url, base);
     assert.equal(relay.mock.callCount(), 1);
     await assert.rejects(send(dest, { method: 'POST' }));
