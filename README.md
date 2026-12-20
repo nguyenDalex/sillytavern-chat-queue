@@ -6,7 +6,7 @@ Queue messages across character and group chats, then close your browser. The se
 
 [Install](#install) · [Update](#update-or-remove) · [User guide](docs/usage.md) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
-![Queue chats, close the browser and return to saved replies. Choose extra swipes, use the mobile menu and retry selected jobs.](docs/demo.gif)
+![Queue chats and close the browser. Choose group speakers, follow their progress, add swipes and retry selected jobs.](docs/demo.gif)
 
 ## Requirements
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.14.0 (unreleased)
+## 1.14.0
 
 - Queue native group chats alongside character chats. List, Natural, Pooled and Manual groups can finish a turn with the browser closed.
 - Show the current speaker and progress. Open the original group conversation from the queue or History.
