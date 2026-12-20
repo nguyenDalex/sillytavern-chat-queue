@@ -826,7 +826,7 @@ test(
         await options.getByText('View update instructions').tap();
         await guide.getByText('1. Update the server plugin').waitFor();
         assert.ok(bodies.length >= 4);
-        assert.ok(bodies.every((body) => Object.keys(body).length === 0));
+        assert.ok(bodies.every((body) => Object.keys(body).every((key) => key === 'diagnostics')));
         await page.unroute(health);
         await guide.getByText(/Setup complete/).waitFor();
         await guide.getByRole('button', { name: 'Done' }).tap();
@@ -982,9 +982,9 @@ test(
         assert.equal(await dialog.getByLabel('Schedule', { exact: true }).count(), 0);
         assert.equal(await dialog.locator('input[type="datetime-local"]').count(), 0);
         await pickOption(dialog.getByRole('combobox', { name: 'Generation order' }), '1');
-        await dialog.getByRole('checkbox').check();
+        await dialog.getByRole('checkbox', { name: 'Retry temporary connection failures' }).check();
         await dialog
-            .getByRole('checkbox')
+            .getByRole('checkbox', { name: 'Retry temporary connection failures' })
             .evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()));
         await checkControls(dialog);
         await capture(dialog, 'queue-options');
@@ -1059,7 +1059,7 @@ test(
         assert.equal(site.rows(examples[2])[3].swipes.length, 1);
         await tap('Queue options');
         assert.equal(await dialog.getByRole('combobox', { name: 'Generation order' }).getAttribute('value'), '1');
-        assert.ok(await dialog.getByRole('checkbox').isChecked());
+        assert.ok(await dialog.getByRole('checkbox', { name: 'Retry temporary connection failures' }).isChecked());
         assert.equal(await dialog.getByRole('combobox').count(), 1);
         await tap('Cancel');
         await tap('Schedule');
@@ -1099,7 +1099,10 @@ test(
         await select(page, examples[0]);
         await page.locator('#cq-badge').click();
         await page.getByRole('button', { name: 'Queue options' }).click();
-        await page.locator('.cq-job-settings').getByRole('checkbox').check();
+        await page
+            .locator('.cq-job-settings')
+            .getByRole('checkbox', { name: 'Retry temporary connection failures' })
+            .check();
         await page.getByRole('button', { name: 'Save options' }).click();
         await page.getByRole('button', { name: 'Close queue' }).click();
         await page.locator('#send_textarea').fill(examples[0][3]);
@@ -1183,6 +1186,96 @@ test(
         assert.equal(second.length, 4);
         assert.equal(second[2].mes, examples[1][3]);
         assert.equal(second[3].swipes.length, 2);
+        assert.equal(site.calls.length, 5);
+    }
+);
+
+test(
+    'closed browser automatically recovers after an actual model outage without a prompt probe',
+    { timeout: 85000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { outage: true });
+        const page = await open(browser, site.url);
+        for (const item of examples) {
+            await select(page, item);
+            const field = page.locator('#send_textarea');
+            await field.fill(item[3]);
+            await field.press('Enter');
+            await until(async () => (await field.inputValue()) === '', 'accepted job');
+        }
+        await until(() => site.calls.length === 1, 'first generation');
+        await browser.close();
+        const before = site.probes();
+        site.release();
+        await until(() => site.rows(examples[0]).length === 4, 'saved first pair');
+        await new Promise((r) => setTimeout(r, 4000));
+        assert.equal(site.calls.length, 1);
+        await site.reconnect();
+        await until(
+            () => examples.every((item) => site.rows(item).length === 4),
+            'remaining two replies after server-side check'
+        );
+        assert.equal(site.probes(), before + 1);
+        assert.equal(site.calls.length, 3);
+        for (const item of examples) assert.equal(site.rows(item)[2].mes, item[3]);
+    }
+);
+
+test(
+    'mobile connection hold and selected retries work without disturbing a manual pause',
+    { timeout: 65000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { busyCount: 2 });
+        const page = await open(browser, site.url, true);
+        const menu = page.locator('#cq-menu');
+        const badge = page.locator('#cq-badge');
+        const tap = (name) => page.getByRole('button', { name, exact: true }).tap();
+        for (const item of examples) {
+            await select(page, item);
+            const field = page.locator('#send_textarea');
+            await field.fill(item[3]);
+            await field.press('Enter');
+            await until(async () => (await field.inputValue()) === '', 'accepted job');
+        }
+        await badge.tap();
+        await tap('Queue options');
+        const dialog = page.locator('.cq-tabbed');
+        await dialog.getByText('Queue protection', { exact: true }).tap();
+        assert.ok(await dialog.getByLabel('Protect queue during outages').isChecked());
+        assert.ok(await dialog.getByLabel('Resume when the model returns').isChecked());
+        await pickOption(dialog.getByRole('combobox', { name: 'Maximum automatic retries' }), '3');
+        await capture(dialog, 'reliability');
+        await tap('Save options');
+        site.release();
+        await menu.getByText('Model busy', { exact: true }).waitFor();
+        await capture(menu, 'hold');
+        await tap('Stay paused');
+        await menu.getByText('Waiting for you to resume this connection.').waitFor();
+        await tap('Check now');
+        await menu.getByText('Model available', { exact: true }).waitFor();
+        assert.equal(site.calls.length, 1);
+        await tap('Resume connection');
+        await menu.getByRole('button', { name: 'Select jobs to retry' }).waitFor();
+        await tap('Pause queue');
+        await tap('Select jobs to retry');
+        const bulk = page.locator('.cq-bulk');
+        await tap('Select retryable');
+        assert.equal(await bulk.getByRole('checkbox', { checked: true }).count(), 2);
+        await capture(bulk, 'selected');
+        await page.setViewportSize({ width: 320, height: 580 });
+        assert.ok(await bulk.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        await tap('Retry generation (2)');
+        await bulk.getByText('2 queued · 0 skipped').waitFor();
+        await tap('Close selection');
+        await menu.locator('.cq-waiting').nth(2).waitFor();
+        assert.equal(site.calls.length, 2);
+        await tap('Resume queue');
+        await tap('Check now');
+        await until(() => examples.every((item) => site.rows(item).length === 4), 'all three replies');
         assert.equal(site.calls.length, 5);
     }
 );

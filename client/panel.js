@@ -166,7 +166,7 @@ export function createPanel(handlers) {
         count.textContent = offline ? '!' : String(live.length);
         badge.classList.toggle('cq-on', live.length > 0);
         badge.classList.toggle('cq-busy', !!running);
-        queueAlert = !!needs.length || offline;
+        queueAlert = !!needs.length || offline || live.some((j) => j.hold || j.stalled);
 
         summary.classList.toggle('cq-done', complete);
         if (summary.textContent !== view.summary) summary.textContent = view.summary;

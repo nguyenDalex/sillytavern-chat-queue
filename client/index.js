@@ -38,6 +38,12 @@ function start() {
                 accept(await enqueue({ source, count }));
             }),
         action,
+        retrySelected: (selection) =>
+            perform(async () => {
+                const { retryResult, ...next } = await request('retry-selected', selection);
+                accept(next);
+                return retryResult;
+            }, true),
         update: (name, id, options) => action(name, id, options, true),
         open: (job) =>
             perform(async () => {
@@ -67,7 +73,7 @@ function start() {
         revision++;
         panel.clearFeedback();
         try {
-            await operation();
+            return await operation();
         } catch (error) {
             if (propagate) throw error;
             panel.warn(error);

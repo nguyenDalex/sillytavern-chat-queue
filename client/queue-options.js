@@ -101,12 +101,54 @@ export function queueOptions(view, update, refresh) {
     retry.checked = view.autoRetry;
     const label = el('label', 'cq-retry');
     label.append(retry, 'Retry temporary connection failures');
+    const reliability = el('details', 'cq-reliability');
+    const group = el('summary', '', 'Queue protection');
+    const hint = (text) => el('p', 'cq-edit-hint', text);
+    reliability.append(group);
+    function toggle(name, checked) {
+        const field = el('label', 'cq-retry');
+        const input = el('input', '');
+        input.type = 'checkbox';
+        input.checked = checked;
+        field.append(input, name);
+        reliability.append(field);
+        return input;
+    }
+    const protect = toggle('Protect queue during outages', view.protect ?? true);
+    const autoResume = toggle('Resume when the model returns', view.autoResume ?? true);
+    autoResume.disabled = !protect.checked;
+    protect.onchange = () => {
+        autoResume.disabled = !protect.checked;
+    };
+    reliability.append(
+        hint(
+            'Checks run on the server with the browser closed. Pausing the queue suspends checks. Turning off protection releases held jobs.'
+        )
+    );
+    const stallWarnings = toggle('Warn after 2 minutes without data', view.stallWarnings ?? true);
+    const limit = selectField(
+        'Maximum automatic retries',
+        [
+            [1, '1 retry'],
+            [2, '2 retries'],
+            [3, '3 retries'],
+        ],
+        view.retryLimit ?? 2
+    );
+    reliability.append(limit.label);
+    reliability.hidden = view.protect === undefined;
     const form = settings(
         'Queue options',
         async () => {
             await update('options', null, {
                 rounds: mode.select.value === '1',
                 autoRetry: retry.checked,
+                reliability: {
+                    protect: protect.checked,
+                    autoResume: autoResume.checked,
+                    stallWarnings: stallWarnings.checked,
+                    retryLimit: Number(limit.select.value),
+                },
             });
         },
         'Save options'
@@ -122,8 +164,9 @@ export function queueOptions(view, update, refresh) {
         el(
             'p',
             'cq-edit-hint',
-            'Retry a refused or busy connection after 30 seconds, then 2 minutes. Interrupted replies and chat conflicts need review.'
-        )
+            'Retry busy requests after 30 seconds, then 2 and 5 minutes, up to your limit. Interrupted replies need review.'
+        ),
+        reliability
     );
     addTabs(form, !view.offline && view.rounds !== undefined, refresh);
     form.show();

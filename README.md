@@ -10,11 +10,13 @@ Queue messages across character chats, close your browser and come back to saved
 
 [Desktop queue](docs/queue.png) · [Mobile queue](docs/mobile.png) · [Paused queue](docs/paused.png) · [History](docs/history.png) · [Clear history tooltip](docs/mobile-info.png)
 
-## Reply compatibility in 1.12.2
+## Closed-browser recovery in 1.13.0
 
-If a plain text reply failed with “Tool calls require a foreground chat,” [update both components](#update-or-remove) and retry the failed item. Chat Queue now accepts empty tool lists such as `tool_calls: []` from KoboldCpp and some vLLM versions. It also reads replies split into text blocks and complete JSON replies from servers that ignore the streaming setting.
+**You can quit the browser as soon as the queue accepts your jobs.** The server handles generation, swipes, saves, schedules and outage checks by default. If a model connection goes offline before generation starts, the server holds that connection’s waiting jobs. Other connections can keep running. When the model appears in the server’s model list again, the queue resumes automatically. A manual pause takes priority.
 
-When the model actually requests a tool, the queue leaves the partial reply out of the chat and continues with the next job. Open the original chat and use SillyTavern’s **Send** button for tools. [Reply formats and limits](docs/usage.md#compatibility)
+- [Queue protection](docs/usage.md#queue-protection) is on by default. Busy-request retries are a separate opt-in setting. A stream that ends unexpectedly needs your confirmation before another generation.
+- Open **Needs attention → Select** to [retry several jobs](docs/usage.md#retrying-selected-jobs). You can retry a save using the existing reply.
+- After a SillyTavern restart, reopen it once to reconnect your session. Closing the browser alone needs no follow-up.
 
 ## Updating Chat Queue
 
@@ -22,7 +24,7 @@ When the model actually requests a tool, the queue leaves the partial reply out 
 
 [See the update prompt](docs/update.png) · [Update both components](#update-or-remove) · [Troubleshoot a version mismatch](docs/usage.md#updating-the-server-plugin)
 
-Leave the guide open while the server owner updates the plugin and restarts SillyTavern. It verifies the installation automatically. In [Options → Diagnostics](docs/diagnostics.png), check that **Extension** and **Server plugin** both show **1.12.2**, then select **Run checks** to test the model connection.
+Leave the guide open while the server owner updates the plugin and restarts SillyTavern. It verifies the installation automatically. In [Options → Diagnostics](docs/diagnostics.png), check that **Extension** and **Server plugin** show the same version (**1.13.0** for this build), then select **Run checks** to test the model connection.
 
 **Using a LAN or Docker model?** If normal Send works but an older queue reports an unsupported connection, check both versions first. Support for private IPv4 addresses and Docker service names such as `koboldcpp` requires 1.12.0 or later on both sides. See [model connections](docs/usage.md#model-connections).
 
@@ -44,7 +46,7 @@ Both actions leave your draft untouched. To send the draft instead, use the main
 **Chat Queue has its own local SQLite database** (`data/_chat-queue/jobs.sqlite` by default). It stores prompts, including chat context, and unsaved replies in plain text so jobs can continue with the browser closed. There is no separate Chat Queue cloud service.
 
 - **Temporary message storage is the default.** After the last successful save of a job, the original SillyTavern chat keeps the message, reply and swipes. The queue discards the model prompt and all message text. With first replies first, the queue keeps the original prompt until the remaining swipes finish or you stop the job. Cancelling a draft discards its text immediately. History keeps up to 20 entries per account with details such as chat names, model and timing, without message previews.
-- **Recovery defaults to 24 hours.** Under **Options → Diagnostics**, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused.
+- **Recovery defaults to 24 hours.** Under **Options → Diagnostics**, set **Recovery window** to **1 hour**, **24 hours**, **7 days** or **Until dismissed**. This applies to future failures, interruptions and replies needing review across your devices. The last option keeps unsaved text indefinitely until you resolve or remove it. Pending work stays available while paused or on hold.
 - **History retention** defaults to **Latest 20**. Choose **1 hour**, **24 hours**, **7 days** or **30 days** to expire older entries. Confirm **No history** to clear existing entries, including unread ones, and skip future completed and cancelled entries. Saved chats, recovery items, pending work and separate timing samples stay intact.
 - **Options → Diagnostics → Estimated queue storage** shows counts and sizes for pending jobs, recovery items with unsaved text and history. These figures refresh every five seconds while the Diagnostics tab is visible. Automatic cleanup follows your recovery and history settings. Choose **Clear data now** to clean up manually. Confirm to remove your history, unsaved recovery items and timing samples. Saved chats, pending jobs and settings stay intact. [Storage and cleanup details](docs/usage.md#storage-and-access).
 - **At the model** — Your configured model service receives the prompt. If that service forwards requests to a cloud provider, the provider can receive it too. Check your model service’s settings if you need local-only processing.
@@ -62,7 +64,7 @@ Both actions leave your draft untouched. To send the draft instead, use the main
 | Check progress | Open the **numbered circle** to see pending jobs, [time remaining and the estimated finish time](docs/usage.md#time-estimates). Select a row to open its chat. |
 | Start a batch later | Choose **Pause**, then queue messages in different chats. Choose **Resume** to start now or use the [arrow beside Resume](docs/schedule.png) to schedule a start. You can [edit or reorder](docs/usage.md#editing-and-reordering) waiting messages. |
 
-Open **Options → General** to choose the [generation order](docs/queue-options.png) or enable retries for temporary connection failures. You can use the new [dropdowns](docs/select-mobile.png) by touch or keyboard. **Complete each chat** is the default.
+Open **Options → General** to choose the [generation order](docs/queue-options.png) or configure [outage checks and busy retries](docs/reliability.png). You can use the new [dropdowns](docs/select-mobile.png) by touch or keyboard. **Complete each chat** is the default.
 
 [Scheduled starts](docs/usage.md#schedule) work with the browser closed. After a server restart, reopen SillyTavern once to reconnect.
 
@@ -105,7 +107,7 @@ https://github.com/nguyenDalex/sillytavern-chat-queue
 
 Choose **Install just for me** or **Install for all users**. The manager downloads both sets of files and opens **Set up Chat Queue**. Select your method under **Installation type**. The server owner completes the plugin installation. Reopen the guide from the **!** circle or **Options → Diagnostics → Setup guide**.
 
-**No Extension Manager?** Use [Manual setup](#manual-setup) with GitHub’s [Source code (zip) for 1.12.2](https://github.com/nguyenDalex/sillytavern-chat-queue/archive/refs/tags/v1.12.2.zip). If you already have Chat Queue, see [Update or remove](#update-or-remove) to avoid duplicate copies.
+**No Extension Manager?** Use [Manual setup](#manual-setup) with GitHub’s [latest published release](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/latest) under **Source code (zip)**. If you already have Chat Queue, see [Update or remove](#update-or-remove) to avoid duplicate copies.
 
 Before installing, finish any queued work, back up your chats and review the [server plugin](server/). [Server plugins](https://docs.sillytavern.app/for-contributors/server-plugins/) run with SillyTavern’s file access. Enabling them affects all plugins in the folder. [Resolve conflicts with BackgroundGen or duplicate copies](docs/usage.md#installation-conflicts).
 
@@ -198,7 +200,7 @@ Choose **Manual (no terminal)**. Use a file manager on the server or your hostin
 
 The default profile is `default-user`. On a shared server, the owner should use their own trusted checkout or the matching release archive.
 
-**Using the ZIP instead?** Open [release 1.12.2](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/tag/v1.12.2), select **Source code (zip)** and extract it. Open `sillytavern-chat-queue-1.12.2/`. GitHub includes both `client/` and `server/` in this archive.
+**Using the ZIP instead?** Open the [latest published release](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/latest), select **Source code (zip)** and extract it. Open the extracted `sillytavern-chat-queue-<version>/` folder. Use the same version for both components. GitHub includes both `client/` and `server/` in this archive.
 
 **2. Copy the files.** Create `plugins/ChatQueue/` and copy the **contents** of `server/` into it. If Extension Manager already installed the browser extension, skip the client copy. For a standalone ZIP install, copy the **contents** of `client/` into `public/scripts/extensions/third-party/ChatQueue/` or your Docker host’s `extensions/ChatQueue/`.
 

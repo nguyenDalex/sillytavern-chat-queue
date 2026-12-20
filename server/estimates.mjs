@@ -34,7 +34,7 @@ export function estimateQueue(snapshot, times, now = Date.now()) {
             continue;
         }
         if (!step.active) {
-            if ((paused && !snapshot.resumeAt) || job.editing) reason = 'held';
+            if ((paused && !snapshot.resumeAt) || job.editing || job.hold) reason = 'held';
             total = Math.max(total, (snapshot.resumeAt ?? 0) - now, (step.retryAt ?? 0) - now);
         }
         if (reason) {

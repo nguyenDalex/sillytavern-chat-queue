@@ -370,7 +370,7 @@ dialog.cq-review,
     font-size: 13px;
     flex-wrap: wrap;
 }
-:is(.cq-enter, .cq-retry) input[type='checkbox'] {
+:is(.cq-enter, .cq-retry, .cq-recovery-row) input[type='checkbox'] {
     margin: 0;
     width: 18px;
     height: 18px;
@@ -1344,3 +1344,50 @@ dialog.cq-tabbed[open] {
     .cq-tabs { margin: 0 14px; }
     .cq-manual-clear { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 12px; }
 }
+
+/* Connection holds and recovery stay inside the scrollable queue. */
+.cq-protection, .cq-reliability {
+    margin: 10px 4px;
+    border: 1px solid var(--cq-border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.cq-protection { background: color-mix(in srgb, var(--cq-warn) 7%, transparent); }
+.cq-protection strong { color: var(--cq-warn); }
+.cq-protection > div:not(.cq-recovery-actions) { color: var(--cq-muted); font-size: 13px; }
+.cq-reliability { margin-inline: 0; padding: 0 12px; }
+.cq-reliability summary { cursor: pointer; line-height: 44px; font-weight: 600; }
+.cq-reliability[open] { padding-bottom: 12px; }
+.cq-reliability .cq-field { margin-top: 10px; }
+.cq-recovery-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.cq-recovery-actions button { flex: auto; }
+dialog.cq-bulk[open] {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 16px 16px;
+    width: min(440px,94vw);
+    max-height: 90dvh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+.cq-bulk > * { flex-shrink: 0; }
+.cq-bulk > .cq-link { align-self: flex-start; }
+.cq-bulk .cq-recovery-list { flex: 0 1 auto; min-height: min(110px,25dvh); overflow-y: auto; }
+.cq-recovery-list:empty { display: none; }
+.cq-recovery-list .cq-recovery-row {
+    display: flex;
+    cursor: pointer;
+    gap: 10px;
+    align-items: center;
+    padding: 12px 4px;
+    border-top: 1px solid var(--cq-border);
+    text-align: left;
+}
+.cq-recovery-row input[type='checkbox'] { width: 18px; height: 18px; flex-shrink: 0; }
+.cq-recovery-row span { display: block; font-size: 14px; }
+.cq-recovery-row span span { color: var(--cq-accent); }
+.cq-recovery-row small { color: var(--cq-muted); }
+.cq-recovery-row:has(input:disabled) { cursor: default; opacity: .75; }
+.cq-recovery-row:has(input:checked) { background: var(--cq-hover); }

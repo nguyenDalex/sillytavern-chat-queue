@@ -78,7 +78,7 @@ Select the numbered circle and choose **Options → Diagnostics**. Checks run th
 - **Chat integrity disabled** means background writes are blocked. Enable `backups.chat.checkIntegrity` and restart. The database check reads your queue preferences. A paused worker can be resumed from the queue.
 - **Selected model listed** means SillyTavern’s model list included the current model. This check uses the saved local connection and sends no prompt. Some servers support generation without a model list. If you see **Unverified** or **Unlisted**, check the connection and model ID in SillyTavern.
 - **Privacy overview** explains where prompts go, what stays on the server and which records you can clear.
-- **Preview report** shows the exact text before you choose **Copy diagnostics**. The report contains only version numbers and predefined statuses. It excludes conversations, character and account names, model IDs, API addresses, keys and raw errors. If the browser blocks clipboard access, select the report shown in the dialog. Review the report before sharing it. Nothing is posted automatically.
+- **Preview report** shows the exact text before you choose **Copy diagnostics**. The report contains version numbers, predefined statuses and counts of held or unresolved jobs by category. It excludes conversations, character and account names, model IDs, API addresses, keys and raw errors. If the browser blocks clipboard access, select the report shown in the dialog. Review the report before sharing it. Nothing is posted automatically.
 
 ![Privacy overview in the Diagnostics tab](privacy.png)
 
@@ -126,7 +126,31 @@ Open the circle and select **Options** at the bottom. **General** controls gener
 - **First replies first** saves each choice as soon as it is ready and moves the remaining work to the back. With two chats and two extra swipes each, the order is A, B, A, B, A, B. New messages take priority over outstanding swipes unless you reorder them. The queue still uses one model call at a time.
 - You can read the first response while swipes continue. To continue the conversation early, stop the remaining swipes first. Changing the saved chat, including its selected swipe, can prevent further writes. The queue checks the full file before each call and save. A conflicting response goes to **Needs review**. Completed batches get one History entry when History is enabled.
 
-**Retry temporary connection failures** is off by default. When enabled, the worker waits 30 seconds after an explicit connection refusal or busy response, then 2 minutes if it happens again. This holds the job’s place. After two unsuccessful retries, the queue marks the job failed and moves on. Retries reuse the captured prompt. The worker never automatically regenerates an interrupted stream, an uncertain result, a changed chat or a failed save.
+### Queue protection
+
+You can close the browser completely after the server accepts your jobs. Keep the host awake and SillyTavern running. A server restart clears session credentials from memory. Reopen SillyTavern once to reconnect.
+
+**Options → General → Queue protection** has three switches, all on by default.
+
+- **Protect queue during outages** holds pending jobs on the affected connection for your account after a refused connection or unresolved service name. You can still queue more chats. Jobs on other connections can continue. Held jobs keep their prompts and finished swipes until they finish or you cancel them. Turning off protection releases existing holds.
+- **Resume when the model returns** checks the captured connection’s model list after 30 seconds, then after 1 minute, 2 minutes and every 5 minutes. These checks send no chat prompt. When the next model is listed, processing resumes. Turn this off to wait for **Resume connection** after a successful check. Repeated refusals after successful checks eventually require manual approval.
+- **Warn after 2 minutes without data** flags a quiet generation in the queue. New data clears the warning. The worker keeps waiting up to the existing three-hour generation limit.
+
+[Queue protection settings](reliability.png) · [A connection on hold](hold.png)
+
+**Pause** suspends new generations and connection checks across your queue. **Stay paused** suspends one connection. **Check now** requests a fresh model list. If the server can generate without listing the model, **Try anyway** lets you explicitly attempt generation after a failed check. A connection held manually still needs your approval after a successful check.
+
+**Retry temporary connection failures** is a separate option, off by default. For busy responses (HTTP 429 or 503), it retries the original request after 30 seconds, then 2 minutes and optionally 5 minutes. The default limit is two retries. A longer server retry delay takes priority when SillyTavern passes it through. If retries are off or exhausted, the refused job goes to **Needs attention** and protection holds remaining jobs on that connection for an availability check.
+
+### Retrying selected jobs
+
+1. Open the queue and choose **Select** beside **Needs attention**.
+2. **Select retryable** picks eligible requests refused before generation. For interrupted or uncertain requests, select each one yourself and confirm another generation. The model may already have processed the original.
+3. Choose **Retry generation** for new attempts or **Retry saves** to save existing replies. A save retry reuses the finished reply. Any outstanding swipes follow the usual schedule.
+
+The server rechecks each chat, available slots and recovery deadline. Jobs that changed in another tab or can no longer be retried are skipped with a reason. Retrying preserves a manual pause or scheduled start. Use SillyTavern’s **Send** for tool requests.
+
+![Retry two refused jobs on mobile](selected.png)
 
 ### Schedule
 
@@ -210,7 +234,7 @@ Chat Queue uses a local SQLite file at `data/_chat-queue/jobs.sqlite` by default
 
 | Job state | What the queue keeps | When it’s removed |
 | --- | --- | --- |
-| Waiting, paused or generating | Message, prompt with chat context, request settings and unsaved swipes | Finishing the last generation removes the model request. Pausing keeps pending work until you resume or cancel. |
+| Waiting, held, paused or generating | Message, prompt with chat context, request settings and unsaved swipes | Finishing the last generation removes the model request. Pausing keeps pending work until you resume or cancel. |
 | Saving | Message, unsaved results and the prompt if more swipes remain | Each incremental save drops its output text. The final verified save removes all message and result text from the queue. The original chat keeps the saved turn. |
 | Failed, interrupted or awaiting review | Text and request or result data needed for recovery | Retry successfully, dismiss the item or use **Clear data now**. Otherwise the recovery window applies. |
 | Completed or cancelled | History details such as chat name, model, timing and unread status, without message previews | Dismiss the entry, clear history or let newer entries push it out of the latest 20 per account. Choose a shorter retention period or **No history** to skip these entries entirely. |

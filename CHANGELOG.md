@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0 (unreleased)
+
+- Keep waiting chats on the server during connection outages. Check the model list and resume by default with the browser closed. Other connections can continue.
+- Show connection controls and a warning after two minutes without data. Support one to three optional busy retries and respect available retry delays.
+- Retry selected jobs on desktop and mobile. Separate save retries from generation, confirm uncertain requests and skip stale selections.
+- Reject malformed or contradictory replies before saving. Include counts by failure category in diagnostics without exposing chat content.
+
 ## 1.12.2
 
 - Accept ordinary text replies when an OpenAI-compatible server returns empty tool metadata, including `tool_calls: []` from KoboldCpp and some vLLM versions.

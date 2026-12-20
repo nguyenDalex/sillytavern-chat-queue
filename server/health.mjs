@@ -4,7 +4,7 @@ import { session } from './model.mjs';
 import { EndpointProblem } from './endpoint.mjs';
 import { withEndpoint } from './relay.mjs';
 
-export const pluginVersion = '1.12.2';
+export const pluginVersion = '1.13.0';
 
 // Only query the saved local connection through SillyTavern's normal model
 // list route. Never return model names, addresses, credentials or raw errors.
@@ -19,9 +19,13 @@ export async function modelStatus(req) {
     }
     if (url !== req.body.url) return 'unsaved';
     if (!req.body.model) return 'missing';
+    return probeModel({ custom_url: url, model: req.body.model }, session(req), AbortSignal.timeout(5000));
+}
+
+// Use the captured connection and the existing authenticated SillyTavern
+// status route. A probe never contains the chat or invokes generation.
+export async function probeModel({ custom_url: url, model }, { port, headers }, signal) {
     try {
-        const { port, headers } = session(req);
-        const signal = AbortSignal.timeout(5000);
         return await withEndpoint(url, 'status', signal, async (custom_url) => {
             const response = await fetch('http://127.0.0.1:' + port + '/api/backends/chat-completions/status', {
                 method: 'POST',
@@ -32,7 +36,7 @@ export async function modelStatus(req) {
             });
             const data = await response.json();
             if (!response.ok || data?.error || !Array.isArray(data?.data)) return 'unavailable';
-            return data.data.some((entry) => entry?.id === req.body.model) ? 'available' : 'unlisted';
+            return data.data.some((entry) => entry?.id === model) ? 'available' : 'unlisted';
         });
     } catch (error) {
         if (error instanceof EndpointProblem) return error.code;
@@ -72,6 +76,7 @@ export function registerHealth(router, startup, getQueue) {
             try {
                 result.worker = queue.store.isPaused(owner) ? 'paused' : 'ready';
                 result.database = true;
+                if (req.body?.diagnostics && queue.failureCounts) result.failures = queue.failureCounts(owner);
             } catch {
                 result.database = false;
             }

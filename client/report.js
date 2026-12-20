@@ -1,4 +1,4 @@
-export const clientVersion = '1.12.2';
+export const clientVersion = '1.13.0';
 const version = (value) => (typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(value) ? value : null);
 // Compare numeric release components, including transitions like 1.9 → 1.10.
 export function versionGap(value) {
@@ -106,6 +106,26 @@ export function checks(health, fallbackVersion) {
     if (health.worker === 'paused') add('Background worker', 'Paused');
     else if (health.worker === 'ready') add('Background worker', 'Ready');
     else add('Background worker', 'Stopped', 'Check the SillyTavern startup log.');
+    const failures = health.failures ?? {};
+    const categories = [
+        ['On hold', ['held']],
+        ['Connection', ['busy', 'offline', 'unresolved']],
+        ['Interrupted', ['timeout', 'interrupted', 'uncertain', 'incomplete']],
+        ['Response', ['tools', 'invalid', 'provider', 'response', 'http']],
+        ['Connection settings', ['redirect', 'nonprivate', 'proxy', 'endpoint']],
+        ['Chat', ['chat', 'save']],
+    ];
+    for (const [name, codes] of categories) {
+        const count = codes.reduce(
+            (n, key) =>
+                n +
+                (Number.isSafeInteger(failures[key]) && failures[key] > 0 && failures[key] <= 40
+                    ? failures[key]
+                    : 0),
+            0
+        );
+        if (count) add('Queue · ' + name, String(count), 'Check the affected items in the queue.');
+    }
     add('Selected model', ...(gap ? ['Unchecked'] : (models.get(health.model) ?? ['Unchecked'])));
     return rows;
 }

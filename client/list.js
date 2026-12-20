@@ -1,3 +1,4 @@
+import { appendProtection, appendRecoveryHeading, retryOne } from './recovery.js';
 import { changeSwipes } from './queue-options.js';
 import { actionButton, button, el, icon, iconButton } from './dom.js';
 import { bindTooltips } from './tooltips.js';
@@ -82,7 +83,10 @@ function createRow(job, waiting, handlers) {
         control('cancel', job.generated ? 'Stop and save finished swipes' : 'Stop generation', 'stop');
     if (job.error || (job.state === 'cancelled' && job.preview))
         control('detail', 'View message and result', 'file-lines', () => handlers.review(job));
-    if (job.error) control('retry', job.hasReply ? 'Retry save' : 'Retry generation', 'rotate-right');
+    if (job.error && (job.recovery !== 'blocked' || job.failure === 'chat'))
+        control('retry', job.state === 'review' ? 'Retry save' : 'Retry generation', 'rotate-right', () =>
+            retryOne(job, handlers)
+        );
     if (!pending(job)) {
         const dismiss = control('dismiss', 'Dismiss from queue', 'xmark', () => {
             if (!job.error || confirm('Dismiss this item and discard any unsaved text?'))
@@ -107,6 +111,8 @@ function createRow(job, waiting, handlers) {
                 job.savedCount === 1 && !job.kind ? 'First reply saved' : job.savedCount + ' saved'
             )
         );
+    if (job.stalled)
+        item.append(el('div', 'cq-problem', 'No response data for 2 minutes. Still waiting for the model.'));
     if (job.error) item.append(el('div', 'cq-problem', recoveryNotice(job)));
     item.append(controls);
     return { item, meta };
@@ -156,7 +162,7 @@ function appendHistoryHeading(fragment, history, handlers) {
 
 // Progress changes every poll. Keep controls, focus, and pointer capture alive
 // until a row's content, order, or available actions actually change.
-function signature({ offline, live, needs, history }) {
+function signature({ offline, live, needs, history, paused }) {
     if (offline) return 'offline';
     return JSON.stringify(
         [...live, ...needs, ...history].map((job) => [
@@ -175,6 +181,9 @@ function signature({ offline, live, needs, history }) {
             job.swipeCount,
             job.savedCount,
             job.retryAt,
+            job.stalled,
+            job.recoveryId,
+            job.hold && [paused, job.hold.id, job.hold.next > Date.now(), job.hold.until > Date.now()],
         ])
     );
 }
@@ -210,9 +219,12 @@ export function createJobList(panel, handlers) {
         if (offline || !(live.length || needs.length || history.length)) {
             fragment.append(emptyState(offline));
         } else {
+            appendProtection(fragment, view, handlers);
             if (waiting > 1)
                 fragment.append(el('div', 'cq-help cq-order', 'Drag to reorder. Use ⇈ to generate next.'));
-            for (const job of [...live, ...needs]) appendRow(fragment, job, waiting);
+            for (const job of live) appendRow(fragment, job, waiting);
+            if (needs.length) appendRecoveryHeading(fragment, needs, handlers);
+            for (const job of needs) appendRow(fragment, job, waiting);
             if (history.length) {
                 appendHistoryHeading(fragment, history, handlers);
                 for (const job of history) appendRow(fragment, job, waiting);

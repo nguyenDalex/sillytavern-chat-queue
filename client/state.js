@@ -102,7 +102,9 @@ export function status(job, now = Date.now()) {
         const prefix = ['length', 'max_tokens'].includes(job.finish) ? 'Token limit · ' : '';
         return prefix + (elapsed >= 0 && elapsed < 1000 ? '<1s' : duration(elapsed));
     }
-    if (job.state === 'waiting' && job.retryAt) return 'Retry ' + job.retries + '/2 · ' + clock(job.retryAt, now);
+    if (job.state === 'waiting' && job.hold) return 'Connection on hold';
+    if (job.state === 'waiting' && job.retryAt)
+        return 'Retry ' + job.retries + '/' + (job.retryLimit ?? 2) + ' · ' + clock(job.retryAt, now);
     if (job.state === 'waiting') return ['Position ' + job.position, eta].filter(Boolean).join(' · ');
     return '';
 }
@@ -147,6 +149,7 @@ export function describeQueue(snapshot, current, offline = false) {
         : [
               paused ? 'Paused' : '',
               running ? running + ' active' : '',
+              !paused && live.some((j) => j.hold) ? 'Connection on hold' : '',
               waiting ? waiting + ' waiting' : '',
               needs.length ? needs.length + ' to review' : '',
               complete ? 'Queue complete' : '',
@@ -169,6 +172,10 @@ export function describeQueue(snapshot, current, offline = false) {
         summary,
         rounds: snapshot.rounds,
         autoRetry: snapshot.autoRetry,
+        protect: snapshot.protect,
+        autoResume: snapshot.autoResume,
+        retryLimit: snapshot.retryLimit,
+        stallWarnings: snapshot.stallWarnings,
         resumeAt: snapshot.resumeAt,
         eta: offline
             ? ''

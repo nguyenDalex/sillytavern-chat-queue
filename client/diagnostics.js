@@ -9,9 +9,9 @@ import { createStorage } from './storage.js';
 async function inspect() {
     const c = context();
     const { custom_url, custom_model } = c.chatCompletionSettings;
-    let health = await readHealth();
+    let health = await readHealth({ diagnostics: true });
     if (health?.pluginVersion === clientVersion && supportsQueue(c))
-        health = await readHealth({ custom: true, url: custom_url, model: custom_model });
+        health = await readHealth({ diagnostics: true, custom: true, url: custom_url, model: custom_model });
     const warnings = await conflictWarnings(health);
     if (health)
         return {

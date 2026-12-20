@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { recoveryKind } from './failures.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { Problem } from './chat.mjs';
 import { NO_HISTORY, Retention, isHistory } from './retention.mjs';
@@ -33,6 +35,10 @@ function summarize(job) {
         'stepStarted',
         'elapsedMs',
         'retryAt',
+        'failure',
+        'hold',
+        'notBefore',
+        'recoveryId',
         'retries',
         'incremental',
         'savedCount',
@@ -46,6 +52,7 @@ function summarize(job) {
     }
     return {
         ...summary,
+        recovery: recoveryKind(job),
         preview: job.message.slice(0, 120),
         hasReply: job.replyCount
             ? job.state === 'review'
@@ -67,6 +74,7 @@ export class JobStore {
             CREATE TABLE IF NOT EXISTS schedules (
                 owner TEXT PRIMARY KEY, rounds INTEGER DEFAULT 0, retries INTEGER DEFAULT 0, resumeAt INTEGER
             );
+            CREATE TABLE IF NOT EXISTS reliability (owner TEXT PRIMARY KEY, settings TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS timings (
                 owner TEXT, model TEXT, samples TEXT, PRIMARY KEY(owner, model)
             );
@@ -75,6 +83,20 @@ export class JobStore {
         // Position belongs to the scheduler. Updates to the job body must
         // preserve the ordering established by a drag or the arrow buttons.
         this.sql = {
+            reliability: db.prepare('SELECT settings FROM reliability WHERE owner=?'),
+            setReliability: db.prepare('INSERT OR REPLACE INTO reliability (owner,settings) VALUES (?,?)'),
+            // Outage state lives only on pending rows. No connection address
+            // or new identifier survives cancellation of the last waiting job.
+            hold: db.prepare(`SELECT json_extract(summary,'$.hold') AS value FROM jobs
+                WHERE owner=? AND state='waiting' AND json_extract(summary,'$.hold') IS NOT NULL
+                AND rtrim(json_extract(data,'$.payload.custom_url'),'/')=rtrim(?,'/') LIMIT 1`),
+            setHold: db.prepare(`UPDATE jobs SET
+                summary=json_set(summary,'$.hold',json(?)), data=json_set(data,'$.hold',json(?))
+                WHERE owner=? AND state='waiting'
+                AND rtrim(json_extract(data,'$.payload.custom_url'),'/')=rtrim(?,'/')`),
+            releaseHolds:
+                db.prepare(`UPDATE jobs SET summary=json_remove(summary,'$.hold'), data=json_remove(data,'$.hold')
+                WHERE owner=? AND state='waiting' AND json_extract(summary,'$.hold') IS NOT NULL`),
             schedule: db.prepare('SELECT * FROM schedules WHERE owner=?'),
             options: db.prepare(`INSERT INTO schedules (owner, rounds, retries) VALUES (?,?,?)
                 ON CONFLICT(owner) DO UPDATE SET rounds=excluded.rounds, retries=excluded.retries`),
@@ -85,6 +107,8 @@ export class JobStore {
                 SELECT resumeAt AS at FROM schedules WHERE resumeAt IS NOT NULL
                 UNION ALL SELECT json_extract(summary,'$.retryAt') FROM jobs
                 WHERE state='waiting' AND json_extract(summary,'$.retryAt')>?
+                UNION ALL SELECT json_extract(summary,'$.hold.next') FROM jobs
+                WHERE state='waiting' AND json_extract(summary,'$.hold.next')>?
             )`),
             timings: db.prepare('SELECT model, samples FROM timings WHERE owner=?'),
             samples: db.prepare('SELECT samples FROM timings WHERE owner=? AND model=?'),
@@ -108,7 +132,9 @@ export class JobStore {
             pause: db.prepare('INSERT OR REPLACE INTO preferences (owner, paused) VALUES (?,?)'),
             running: db.prepare("SELECT data FROM jobs WHERE state='running'"),
             ready: db.prepare(`
-                SELECT j.id, j.owner, j.state, json_extract(j.summary,'$.retryAt') AS retryAt FROM jobs j
+                SELECT j.id, j.owner, j.state, json_extract(j.summary,'$.retryAt') AS retryAt,
+                    json_extract(j.summary,'$.hold.next') AS nextCheck, json_extract(j.summary,'$.hold.id') AS holdId,
+                    rtrim(json_extract(j.data,'$.payload.custom_url'),'/') AS connection FROM jobs j
                 LEFT JOIN preferences p ON j.owner=p.owner
                 WHERE j.state='saving' OR (j.state='waiting' AND coalesce(p.paused,0)=0)
                 ORDER BY CASE WHEN j.state='saving' THEN 0 ELSE 1 END, j.position, j.rowid`),
@@ -150,6 +176,23 @@ export class JobStore {
                     this.record(job);
                 }
             });
+
+        // Assign a stable generation token to recoverable items from older versions.
+        for (const row of db
+            .prepare(
+                "SELECT data FROM jobs WHERE state IN ('failed','review','interrupted') AND json_extract(summary,'$.recoveryId') IS NULL"
+            )
+            .all())
+            this.record(JSON.parse(row.data));
+    }
+
+    hold(owner, url) {
+        return url ? JSON.parse(this.sql.hold.get(owner, url)?.value ?? 'null') : null;
+    }
+
+    setHold(owner, url, hold) {
+        const value = JSON.stringify(hold);
+        this.sql.setHold.run(value, value, owner, url);
     }
 
     updateRetention(owner, name, hours) {
@@ -168,6 +211,14 @@ export class JobStore {
             return;
         }
         job = { ...job, ...this.retention.timestamps(job) };
+        if (recoveryKind(job)) job.recoveryId ??= randomUUID();
+        else delete job.recoveryId;
+        if (job.state === 'waiting') job.hold ??= this.hold(job.owner, job.payload?.custom_url) ?? undefined;
+        else delete job.hold;
+        if (isHistory(job)) {
+            delete job.failure;
+            delete job.notBefore;
+        }
         const summary = summarize(job);
         const { changes } = this.sql.record.run(
             job.id,
@@ -216,11 +267,32 @@ export class JobStore {
 
     options(owner) {
         const row = this.sql.schedule.get(owner);
-        return { rounds: Boolean(row?.rounds), autoRetry: Boolean(row?.retries), resumeAt: row?.resumeAt ?? null };
+        return {
+            rounds: Boolean(row?.rounds),
+            autoRetry: Boolean(row?.retries),
+            resumeAt: row?.resumeAt ?? null,
+            protect: true,
+            autoResume: true,
+            stallWarnings: true,
+            retryLimit: 2,
+            ...JSON.parse(this.sql.reliability.get(owner)?.settings ?? '{}'),
+        };
     }
 
-    setOptions(owner, rounds, autoRetry) {
-        this.sql.options.run(owner, Number(rounds), Number(autoRetry));
+    setOptions(owner, rounds, autoRetry, changes = {}) {
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes))
+            throw new Problem('Invalid reliability settings.', 400);
+        const { protect, autoResume, stallWarnings, retryLimit } = { ...this.options(owner), ...changes };
+        if (
+            ![protect, autoResume, stallWarnings].every((value) => typeof value === 'boolean') ||
+            ![1, 2, 3].includes(retryLimit)
+        )
+            throw new Problem('Invalid reliability settings.', 400);
+        this.transaction(() => {
+            this.sql.options.run(owner, Number(rounds), Number(autoRetry));
+            this.sql.setReliability.run(owner, JSON.stringify({ protect, autoResume, stallWarnings, retryLimit }));
+            if (!protect) this.sql.releaseHolds.run(owner);
+        });
     }
 
     setPaused(owner, paused, resumeAt = null) {
@@ -235,7 +307,7 @@ export class JobStore {
     }
 
     nextWake(now) {
-        return this.sql.wake.get(now).at;
+        return this.sql.wake.get(now, now).at;
     }
 
     activeIds(owner) {

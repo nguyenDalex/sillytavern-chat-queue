@@ -86,7 +86,15 @@ function managerEnvironment(root) {
 export async function fixture(
     t,
     browser,
-    { integrity = true, manager = false, busyOnce = false, unanswered = false, stream = false } = {}
+    {
+        integrity = true,
+        manager = false,
+        busyOnce = false,
+        unanswered = false,
+        stream = false,
+        busyCount = 0,
+        outage = false,
+    } = {}
 ) {
     if (!process.env.ST_DIR)
         throw Error('Set ST_DIR to a clean SillyTavern 1.19.1 checkout with dependencies installed.');
@@ -126,15 +134,22 @@ export async function fixture(
         .replace('enableServerPluginsAutoUpdate: true', 'enableServerPluginsAutoUpdate: false');
     fs.writeFileSync(path.join(root, 'config.yaml'), config);
     const calls = [];
+    let probes = 0;
     const api = createServer(async (req, res) => {
         res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/v1/models') probes++;
         if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'Local demo' }] }));
         if (req.url !== '/v1/chat/completions') return res.writeHead(404).end();
         let body = '';
         for await (const chunk of req) body += chunk;
         const i = calls.push(JSON.parse(body)) - 1;
-        if (busyOnce && i === 0) return res.writeHead(503).end(JSON.stringify({ error: 'Busy' }));
-        await gate.promise;
+        if (!busyOnce || i > 0) await gate.promise;
+        if ((busyOnce && i === 0) || i < busyCount)
+            return res.writeHead(503).end(JSON.stringify({ error: 'Busy' }));
+        if (outage && i === 0) {
+            res.setHeader('Connection', 'close');
+            api.close();
+        }
         // Some servers ignore stream=true and send one complete JSON object.
         if (!calls[i].stream || i === 0) {
             const message = { role: 'assistant', content: answers[i], tool_calls: [] };
@@ -253,6 +268,11 @@ export async function fixture(
         start,
         url,
         calls,
+        probes: () => probes,
+        async reconnect() {
+            api.listen(modelPort, '127.0.0.1');
+            await once(api, 'listening');
+        },
         release: gate.resolve,
         rows: (item) =>
             fs

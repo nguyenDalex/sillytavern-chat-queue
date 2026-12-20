@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { Refused } from './failures.mjs';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream';
@@ -19,6 +20,7 @@ export async function withEndpoint(value, operation, signal, run) {
     const suffix = status ? '/models' : '/chat/completions';
     let used = false;
     let redirected = false;
+    let refusal;
     const server = http.createServer((req, res) => {
         if (used || req.method !== method || req.url !== prefix + suffix) {
             res.writeHead(404).end();
@@ -41,6 +43,7 @@ export async function withEndpoint(value, operation, signal, run) {
             // Only an explicit refusal before the model received any request
             // can use the queue's normal busy/refused retry path.
             if (error.code === 'ECONNREFUSED' && !res.headersSent) {
+                if (!status) refusal = new Refused();
                 res.writeHead(503).end('{"error":"Model connection refused"}');
             } else res.destroy();
         });
@@ -51,6 +54,8 @@ export async function withEndpoint(value, operation, signal, run) {
                 res.writeHead(502).end('{"error":"Model redirects are blocked"}');
                 return;
             }
+            if (!status && [429, 503].includes(reply.statusCode))
+                refusal = new Refused('busy', reply.headers['retry-after']);
             res.writeHead(reply.statusCode, {
                 'Content-Type': reply.headers['content-type'] || 'application/json',
             });
@@ -66,6 +71,7 @@ export async function withEndpoint(value, operation, signal, run) {
         if (server.listening) server.close();
         server.closeAllConnections();
         // SillyTavern may translate an upstream failure into a generic 200.
+        if (refusal) throw refusal;
         if (redirected)
             throw new EndpointProblem('redirect', 'Model redirects are blocked. Save the final private base URL.');
     }

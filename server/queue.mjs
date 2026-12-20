@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Problem } from './chat.mjs';
-import { Refused, editSlot, withMessage } from './model.mjs';
+import { classify, recoveryKind } from './failures.mjs';
+import { changeHold, checkConnection, handleFailure } from './protection.mjs';
+import { retryJob, retrySelected } from './retry.mjs';
+import { editSlot, withMessage } from './model.mjs';
 import { isHistory } from './retention.mjs';
 import { HISTORY_LIMIT, JobStore } from './store.mjs';
 import { estimateQueue } from './estimates.mjs';
 
-const RETRY_DELAYS = [30_000, 120_000];
 const total = (job) => job.swipeCount ?? job.replyCount ?? 1;
 const ACTIVE_LIMIT = 20;
 const UNRESOLVED_LIMIT = 40;
@@ -27,6 +29,7 @@ export class Queue {
             this.store.record({
                 ...job,
                 state: 'interrupted',
+                failure: 'interrupted',
                 error: 'Server restarted during generation. Retry when ready.',
             });
         }
@@ -42,6 +45,15 @@ export class Queue {
         this.kick();
     }
 
+    failureCounts(owner) {
+        const codes = {};
+        for (const { failure, hold } of this.store.list(owner).jobs) {
+            const code = hold ? 'held' : failure;
+            if (code) codes[code] = (codes[code] ?? 0) + 1;
+        }
+        return codes;
+    }
+
     get(owner, id) {
         return this.store.get(owner, id);
     }
@@ -50,7 +62,16 @@ export class Queue {
         const snapshot = this.store.list(owner);
         for (const job of snapshot.jobs) {
             if (this.editors.has(job.id)) job.editing = true;
-            if (job.id === this.current?.id) Object.assign(job, this.current.progress);
+            if (job.id === this.current?.id) {
+                Object.assign(job, this.current.progress);
+                if (
+                    snapshot.stallWarnings &&
+                    job.state === 'running' &&
+                    Date.now() - this.current.lastProgress >= 120000
+                )
+                    job.stalled = true;
+            }
+            if (job.retryAt) job.retryLimit = snapshot.retryLimit;
         }
         const running = snapshot.jobs.find((j) => j.state === 'running');
         if (running) running.returnIndex = this.store.activeIds(owner).indexOf(running.id);
@@ -221,7 +242,28 @@ export class Queue {
         });
     }
 
-    action(owner, id, action, { order, target, count, previous, rounds, autoRetry, resumeAt } = {}) {
+    retrySelected(owner, body) {
+        return retrySelected(this, owner, body);
+    }
+
+    action(
+        owner,
+        id,
+        action,
+        {
+            order,
+            target,
+            count,
+            previous,
+            rounds,
+            autoRetry,
+            resumeAt,
+            reliability,
+            holdId,
+            recoveryId,
+            confirmed,
+        } = {}
+    ) {
         if (
             (action === 'schedule' || (action === 'options' && resumeAt !== undefined && resumeAt !== null)) &&
             (!Number.isSafeInteger(resumeAt) || resumeAt <= Date.now() || resumeAt > 8640000000000000)
@@ -231,9 +273,11 @@ export class Queue {
             if (typeof rounds !== 'boolean' || typeof autoRetry !== 'boolean')
                 throw new Problem('Invalid queue options.', 400);
             const wasRounds = this.store.options(owner).rounds;
-            this.store.setOptions(owner, rounds, autoRetry);
+            this.store.setOptions(owner, rounds, autoRetry, reliability);
             if (rounds && !wasRounds) this.prioritizeFirstReplies(owner);
             if (resumeAt !== undefined) this.store.setPaused(owner, true, resumeAt);
+        } else if (['try', 'probe', 'stay'].includes(action)) {
+            changeHold(this.store, this.get(owner, id), action, holdId);
         } else if (action === 'schedule') {
             this.store.setPaused(owner, true, resumeAt);
         } else if (action === 'resize') {
@@ -250,7 +294,14 @@ export class Queue {
         } else if (['up', 'down', 'move'].includes(action)) {
             this.move(owner, id, action, order, target);
         } else {
-            this.updateJob(this.get(owner, id), action);
+            const job = this.get(owner, id);
+            if (action === 'retry' && recoveryId !== undefined) {
+                if (!job.recoveryId || recoveryId !== job.recoveryId)
+                    throw new Problem('This item changed. Check the queue.');
+                if (recoveryKind(job) === 'confirm' && confirmed !== true)
+                    throw new Problem('Confirm another generation first.');
+            }
+            this.updateJob(job, action);
         }
         this.kick();
     }
@@ -276,15 +327,7 @@ export class Queue {
         } else if (action === 'dismiss' && !isActive(job)) {
             this.store.dismiss(owner, id);
         } else if (action === 'retry' && ['review', 'failed', 'interrupted'].includes(state)) {
-            this.checkSpace(job);
-            this.services.check(job);
-            this.store.record({
-                ...job,
-                state: state === 'review' ? 'saving' : 'waiting',
-                error: null,
-                retries: undefined,
-                retryAt: undefined,
-            });
+            retryJob(this, job);
         } else {
             throw new Problem('This action is no longer available.');
         }
@@ -294,12 +337,20 @@ export class Queue {
         const now = Date.now();
         this.checkedAt = now;
         this.store.resumeDue(now);
-        const blocked = new Set();
-        for (const item of this.store.ready()) {
-            // Saving a finished reply requires neither a session nor an unpaused queue.
+        const editing = new Set();
+        const ready = this.store.ready();
+        // A move to the front must still respect the connection's retry delay.
+        const connectionKey = ({ owner, connection }) => JSON.stringify([owner, connection]);
+        const cooling = new Set(ready.filter((item) => item.retryAt > now).map(connectionKey));
+        for (const item of ready) {
             if (item.state === 'saving') return item;
-            if (this.editors.has(item.id) || item.retryAt > now) blocked.add(item.owner);
-            if (!blocked.has(item.owner) && this.sessions.has(item.owner)) return item;
+            if (!this.sessions.has(item.owner)) continue;
+            if (item.holdId) {
+                if (item.nextCheck && item.nextCheck <= now) return item;
+                continue;
+            }
+            if (this.editors.has(item.id)) editing.add(item.owner);
+            if (!editing.has(item.owner) && !cooling.has(connectionKey(item))) return item;
         }
     }
 
@@ -326,7 +377,8 @@ export class Queue {
             while (!this.closed) {
                 const next = this.nextJob();
                 if (!next) break;
-                await this.run(this.get(next.owner, next.id));
+                if (next.holdId) await checkConnection(this, next);
+                else await this.run(this.get(next.owner, next.id));
             }
             for (const owner of this.sessions.keys()) {
                 if (!this.store.hasWaiting(owner)) this.sessions.delete(owner);
@@ -344,18 +396,20 @@ export class Queue {
     }
 
     async run(job) {
-        if (job.retryAt && !this.store.options(job.owner).autoRetry) {
+        const options = this.store.options(job.owner);
+        if (job.retryAt && (!options.autoRetry || job.retries > options.retryLimit)) {
             // Disabling retries before the timer fires revokes the pending attempt.
             this.store.record({
                 ...job,
                 state: 'failed',
                 ended: Date.now(),
                 retryAt: undefined,
+                failure: 'busy',
                 error: 'Automatic retries are off. Check the connection and retry when ready.',
             });
             return;
         }
-        const current = { id: job.id, controller: new AbortController(), progress: {} };
+        const current = { id: job.id, controller: new AbortController(), progress: {}, lastProgress: Date.now() };
         this.current = current;
         try {
             const ready = job.state === 'saving' ? job : await this.generateReply(job, current);
@@ -385,8 +439,10 @@ export class Queue {
         };
         this.store.record(running);
         let result;
+        let phase = 'check';
         try {
             this.services.check(running);
+            phase = 'generate';
             const payload = { ...running.payload };
             // With a fixed seed, repeating the exact same request tends to
             // duplicate the selected answer. Keep each alternative reproducible.
@@ -398,31 +454,14 @@ export class Queue {
                 this.sessions.get(running.owner),
                 AbortSignal.any([signal, AbortSignal.timeout(GENERATION_TIMEOUT_MS)]),
                 (progress) => {
+                    if (progress.bytes > (current.progress.bytes ?? 0)) current.lastProgress = Date.now();
                     current.progress = progress;
                 }
             );
         } catch (error) {
             if (signal.aborted) return;
             running = this.get(job.owner, job.id);
-            const attempts = running.retries ?? 0;
-            if (
-                error instanceof Refused &&
-                attempts < RETRY_DELAYS.length &&
-                this.store.options(job.owner).autoRetry
-            ) {
-                this.store.record({
-                    ...running,
-                    state: 'waiting',
-                    retries: attempts + 1,
-                    retryAt: Date.now() + RETRY_DELAYS[attempts],
-                });
-                return;
-            }
-            const message =
-                error instanceof Problem
-                    ? error.message
-                    : 'Could not reach the model or read its response. Check the connection and retry.';
-            this.store.record({ ...running, state: 'failed', ended: Date.now(), error: message });
+            handleFailure(this.store, running, classify(error, phase));
             return;
         }
         if (signal.aborted) return;
@@ -434,6 +473,7 @@ export class Queue {
         const completed = {
             ...job,
             retries: undefined,
+            recoveries: undefined,
             ended,
             chars: result.reply.length,
             elapsedMs: (job.elapsedMs ?? 0) + elapsed,
@@ -463,11 +503,8 @@ export class Queue {
         try {
             saved = await this.services.save(job, (checkpoint) => this.store.record(checkpoint));
         } catch (error) {
-            const message =
-                error instanceof Problem
-                    ? error.message
-                    : 'Could not verify the chat save. Your reply is available here.';
-            this.store.record({ ...job, state: 'review', error: message });
+            const failure = classify(error, 'save');
+            this.store.record({ ...job, state: 'review', failure: failure.code, error: failure.message });
             return;
         }
         const savedIntegrity = job.incremental ? saved.integrity : saved;

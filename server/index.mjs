@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { resolveEndpoint } from './endpoint.mjs';
-import { registerHealth } from './health.mjs';
+import { probeModel, registerHealth } from './health.mjs';
 import { capture, generate, session } from './model.mjs';
 import {
     anchor,
@@ -49,6 +49,7 @@ function openQueue(Queue, getUserDirectories, trySaveChat) {
         check: (job) => checkTarget(getUserDirectories(job.owner), job),
         save: (job, checkpoint) => saveTurn(getUserDirectories(job.owner), job, trySaveChat, barrier, checkpoint),
         generate,
+        probe: probeModel,
     });
 }
 
@@ -165,7 +166,15 @@ export async function init(router) {
     post('/retention', (owner, dirs, body) => queue.store.updateRetention(owner, body.name, body.hours));
     post('/clear-preview', (owner) => ({ items: queue.clearPreview(owner) }));
     post('/clear-data', (owner, dirs, body) => queue.clearData(owner, body.items));
-    post('/action', (owner, dirs, body) => queue.action(owner, body.id, body.action, body));
+    post('/retry-selected', (owner, dirs, body) => {
+        const retryResult = queue.retrySelected(owner, body);
+        return { ...queue.list(owner), retryResult };
+    });
+    post('/action', (owner, dirs, body) => {
+        if (body.action === 'retry' && typeof body.recoveryId !== 'string')
+            throw new Problem('Refresh Chat Queue to review this retry.');
+        queue.action(owner, body.id, body.action, body);
+    });
     post('/edit', (owner, dirs, body) => queue.edit(owner, body));
     post('/read', (owner, dirs, body) => queue.markRead(owner, body.ids));
     post('/detail', (owner, dirs, body) => jobDetail(queue.get(owner, body.id)));

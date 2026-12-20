@@ -1,17 +1,10 @@
-import { Problem } from './chat.mjs';
+import { Failure, Refused } from './failures.mjs';
+export { Refused };
 
 const MAX_BYTES = 32 * 1024 * 1024;
 const TEXT_FINISH = new Set(['stop', 'end_turn', 'eos', 'length', 'max_tokens']);
 const TOOL_FINISH = new Set(['tool_calls', 'tool_call', 'function_call', 'tool_use']);
 const INCOMPLETE = 'The model did not finish a text reply. Retry when ready.';
-
-// Only explicit refusals before generation are safe to repeat. A timeout,
-// broken stream or generic gateway failure can have an unknown outcome.
-export class Refused extends Problem {
-    constructor() {
-        super('The model connection was refused or busy. Check the model and retry.');
-    }
-}
 
 // An empty list is normal on KoboldCpp and some vLLM versions. A single
 // streamed entry, even just an index, is enough to invalidate the whole reply.
@@ -34,7 +27,10 @@ function textContent(content) {
     if (typeof content === 'string') return content;
     if (Array.isArray(content) && content.every(isTextBlock)) return content.map((block) => block.text).join('');
     // Never silently save just the text subset of a tool or multimedia reply.
-    throw new Problem('The model returned non-text content. Use SillyTavern’s Send button for this reply.');
+    throw new Failure(
+        'invalid',
+        'The model returned non-text content. Use SillyTavern’s Send button for this reply.'
+    );
 }
 
 function createReply() {
@@ -44,22 +40,33 @@ function createReply() {
     let index;
 
     function accept(data) {
-        if (data.error) throw new Problem('The model reported an error. Check the connection and retry.');
-        const choice = data.choices?.[0];
-        if (!choice) return; // Usage-only event.
+        if (data.error)
+            throw new Failure('provider', 'The model reported an error. Check the connection and retry.');
+        if (!Array.isArray(data.choices)) {
+            if (data.usage) return;
+            throw new Failure('invalid', 'The server returned an unexpected Chat Completion event.');
+        }
+        if (!data.choices.length) return; // Usage-only event.
+        const choice = data.choices[0];
+        if (!choice || typeof choice !== 'object') throw new Failure('invalid', INCOMPLETE);
         // Swipes are separate requests. Never concatenate interleaved choices.
         index ??= choice.index;
         if (data.choices.length > 1 || (choice.index != null && choice.index !== index))
-            throw new Problem(
+            throw new Failure(
+                'invalid',
                 'The model returned multiple choices. Set the server to return one choice per request.'
             );
         const { delta, message, finish_reason: reason } = choice;
         if (TOOL_FINISH.has(reason) || hasToolCall(delta) || hasToolCall(message) || hasToolCall(choice))
-            throw new Problem(
+            throw new Failure(
+                'tools',
                 'The model requested a tool. Use SillyTavern’s Send button to handle tools in the open chat.'
             );
+        if (finish && (delta?.content || message?.content))
+            throw new Failure('invalid', 'The model sent text after finishing the reply.');
         if (reason) {
-            if (!TEXT_FINISH.has(reason)) throw new Problem(INCOMPLETE);
+            if (!TEXT_FINISH.has(reason) || (finish && finish !== reason))
+                throw new Failure('incomplete', INCOMPLETE);
             finish = reason;
         }
         const part = delta ?? message;
@@ -72,7 +79,7 @@ function createReply() {
     }
 
     function result(ended) {
-        if ((!finish && !ended) || !reply.trim()) throw new Problem(INCOMPLETE);
+        if ((!finish && !ended) || !reply.trim()) throw new Failure('incomplete', INCOMPLETE);
         return { reply: reply.trim(), reasoning: reasoning.trim(), finish: finish ?? 'stop' };
     }
 
@@ -92,23 +99,30 @@ function decode(value) {
     } catch {
         // JSON parser errors can include private excerpts of the model response.
     }
-    throw new Problem('The model returned invalid Chat Completion data. Check the connection and retry.');
+    throw new Failure(
+        'invalid',
+        'The model returned invalid Chat Completion data. Check the connection and retry.'
+    );
 }
 
 async function checkStatus(response) {
-    if (response.status === 429 || response.status === 503) throw new Refused();
+    if (response.status === 429 || response.status === 503)
+        throw new Refused('busy', response.headers.get('retry-after'));
     if (response.status === 502) {
         const data = await response.json().catch(() => null);
         if (data?.error?.code === 'ECONNREFUSED') throw new Refused();
     }
     if (!response.ok)
-        throw new Problem('SillyTavern returned HTTP ' + response.status + '. Check your connection and retry.');
+        throw new Failure(
+            'http',
+            'SillyTavern returned HTTP ' + response.status + '. Check your connection and retry.'
+        );
 }
 
 export async function parseReply(response, stream, progress) {
     await checkStatus(response);
     const reply = createReply();
-    const decoder = new TextDecoder();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
     let bytes = 0;
     let tail = '';
     let ended = false;
@@ -116,15 +130,19 @@ export async function parseReply(response, stream, progress) {
     // endpoints ignore stream=true and return one ordinary JSON object.
     let format = stream ? 'detect' : 'json';
     function line(value) {
-        if (!value.startsWith('data:')) return;
+        if (!value.trim() || /^(?:event|id|retry)?:/.test(value)) return;
+        if (!value.startsWith('data:')) throw new Failure('invalid', 'The server sent a malformed event stream.');
         const data = value.slice(5).trim();
         if (data === '[DONE]') ended = true;
-        else if (data) reply.accept(decode(data));
+        else if (data) {
+            if (ended) throw new Failure('invalid', 'Unexpected data after the end of the stream.');
+            reply.accept(decode(data));
+        }
     }
 
     for await (const chunk of response.body) {
         bytes += chunk.length;
-        if (bytes > MAX_BYTES) throw new Problem('Response exceeded the queue size limit.');
+        if (bytes > MAX_BYTES) throw new Failure('invalid', 'Response exceeded the queue size limit.');
         tail += decoder.decode(chunk, { stream: true });
         if (format === 'detect') {
             tail = tail.trimStart();
@@ -148,7 +166,7 @@ export async function parseReply(response, stream, progress) {
             data.quota_error === false &&
             ['Service Unavailable', 'Too Many Requests'].includes(data.error?.message)
         )
-            throw new Refused();
+            throw new Refused('busy');
         reply.accept(data);
     }
     return reply.result(ended);
