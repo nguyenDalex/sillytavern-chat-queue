@@ -288,3 +288,36 @@ test('a silent write failure or truncated output cannot be mistaken for a comple
     );
     await assert.rejects(save(), /changed/);
 });
+
+test('counted continuation writes only completed character turns and refreshes with or without History', async (t) => {
+    const { job, dirs, view, save, read } = fixture(t);
+    const [ada, bo] = job.speakers;
+    job.sequence = job.continuation = true;
+    delete job.message;
+    job.speakers = [bo, ada, bo];
+    job.speakerCount = 3;
+    const original = read()[1];
+    assert.doesNotThrow(() => checkTarget(dirs, job));
+    assert.throws(
+        () => checkTarget(dirs, { ...job, speakers: [{ name: 'Muted', avatar: 'Muted.png' }] }),
+        /enabled/
+    );
+    assert.throws(() => checkTarget(dirs, { ...job, speakers: Array(11).fill(ada) }), /enabled/);
+    await save();
+    const rows = read();
+    assert.deepEqual(rows[1], original);
+    assert.deepEqual(
+        rows.slice(2).map((m) => [m.name, m.is_user, m.mes]),
+        [
+            ['Bo', false, 'First'],
+            ['Ada', false, 'Second'],
+        ]
+    );
+    assert.notEqual(rows[2].extra.gen_id, rows[3].extra.gen_id);
+    assert.equal(canReload(rows, job, view), true);
+    assert.equal(canReloadSaved(rows, job, view), true);
+    assert.equal(canReload(rows, { ...job, continuation: false }, view), false);
+    assert.equal(canReload(rows, job, { ...view, history: [] }), false);
+    assert.equal(canReload(rows.slice(0, -1), job, view), false);
+    assert.equal(await save(() => assert.fail('duplicate write')), rows[0].chat_metadata.integrity);
+});

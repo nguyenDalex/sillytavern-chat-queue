@@ -21,7 +21,7 @@ Extension Manager loads `client/index.js` from the root manifest. Standalone ins
 | Task | Start here |
 | --- | --- |
 | Browser actions, polling and prompt capture | `client/index.js`, `client/integration.js`, `client/prompt.js` |
-| Group selection and speaker context | `client/groups.js`, `client/group-order.js`, `server/group.mjs` |
+| Group selection and speaker context | `client/groups.js`, `client/group-order.js`, `client/group-options.js`, `server/group.mjs` |
 | Controls, layout and input | `client/state.js`, `client/panel.js`, `client/list.js`, `client/dom.js`, `client/input.js` |
 | Installation | `client/setup.js`, `client/setup-plan.js`, `install.mjs`, `configure.mjs` |
 | Routes, scheduling and persistence | `server/index.mjs`, `server/queue.mjs`, `server/store.mjs`, `server/retention.mjs` |

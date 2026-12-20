@@ -1,15 +1,36 @@
 import { Problem } from './chat.mjs';
 import { capture } from './model.mjs';
 
-function insertionPoint(payload, message) {
-    const index = payload.messages.findLastIndex((m) => m.role === 'user' && m.content.includes(message));
-    if (index < 0) throw new Problem('A group prompt is missing your message. Check the context size.');
+function insertionPoint(payload, message, role = 'user') {
+    const index = payload.messages.findLastIndex((m) => m.role === role && m.content.includes(message));
+    if (index < 0) throw new Problem('A group prompt is missing the latest message. Check the context size.');
     return index + 1;
 }
 
 // Keep the current speaker in the normal payload slot for connection checks,
 // holds and retries. Keep only future prompts beside it.
-export function captureGroup(body, first) {
+export function captureGroup(body, first, last) {
+    const { continuation = false, sequence = false } = body;
+    if (
+        typeof continuation !== 'boolean' ||
+        typeof sequence !== 'boolean' ||
+        (continuation && (!sequence || body.message !== undefined))
+    ) {
+        throw new Problem('Invalid group continuation.', 400);
+    }
+    if (
+        continuation &&
+        (typeof last?.is_user !== 'boolean' ||
+            last.is_system ||
+            !last.mes?.trim() ||
+            last.extra?.isSmallSys ||
+            last.extra?.tool_invocations?.length ||
+            last.extra?.media?.length ||
+            last.extra?.file ||
+            last.extra?.files?.length)
+    ) {
+        throw new Problem('Open a group ending with a saved text message to continue.');
+    }
     const { speakers, groupId, groupPayloads, namesBehavior = 0 } = body;
     if (
         typeof groupId !== 'string' ||
@@ -30,6 +51,9 @@ export function captureGroup(body, first) {
     if (Buffer.byteLength(JSON.stringify(payloads)) > 12_000_000)
         throw new Problem('The group prompts are too large. Choose fewer speakers or reduce the context size.');
 
+    // Record only offsets into the captured prompts. The last saved row may be
+    // a character reply, and the entire conversation may have no user turns.
+    const slots = [];
     const members = speakers.map((speaker, index) => {
         const { avatar, name } = speaker ?? {};
         const payload = payloads[index];
@@ -44,11 +68,18 @@ export function captureGroup(body, first) {
             payload.model !== first.model
         )
             throw new Problem('The group speaker or model changed. Queue the message again.', 400);
-        insertionPoint(payload, body.message);
+        slots.push(
+            continuation
+                ? insertionPoint(payload, last.mes.trim(), last.is_user ? 'user' : 'assistant')
+                : insertionPoint(payload, body.message)
+        );
         return { avatar, name };
     });
     return {
         kind: 'group',
+        sequence,
+        continuation,
+        slots,
         groupId,
         speakers: members,
         speakerCount: members.length,
@@ -78,6 +109,8 @@ export function groupPayload(job) {
         asAssistant(job.speakers[index].name, result.reply, job.namesBehavior, job.user)
     );
     // Preserve the native group nudge and any post-history instructions.
-    messages.splice(insertionPoint(payload, job.message), 0, ...replies);
+    // Jobs accepted by 1.14.0 have no stored offsets and always include user text.
+    const slot = job.slots?.[job.generated] ?? insertionPoint(payload, job.message);
+    messages.splice(slot, 0, ...replies);
     return capture({ ...payload, messages }, payload.custom_url);
 }

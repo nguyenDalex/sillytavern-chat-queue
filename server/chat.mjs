@@ -47,7 +47,7 @@ export function checkTarget(dirs, job) {
         if (job.expectedRevision === chat.revision && chat.rows.at(-1)?.extra?.chat_queue?.id === job.id)
             return { ...chat, saved: true };
         if (chat.revision !== job.revision || chat.rows.some((m) => hasJob(m, job.id))) throw changed();
-        checkSpeakers(dirs, chat.group, job.speakers);
+        checkSpeakers(dirs, chat.group, job.speakers, job.sequence);
         return chat;
     }
     // Each incremental write records its exact output digest before calling
@@ -109,11 +109,11 @@ export function hasJob(message, id) {
     return message.extra?.chat_queue?.id === id || swipeSlots(message, id).length > 0;
 }
 
-export function canReloadSaved(rows, { id, integrity, kind }, view) {
+export function canReloadSaved(rows, { id, integrity, kind, continuation }, view) {
     if (rows[0].chat_metadata.integrity === integrity) return false;
     if (kind !== 'group' && canReloadSwipes(rows, id, view)) return true;
     const generated = kind === 'swipe' ? swipeSlots(rows.at(-1), id).length : undefined;
-    return canReload(rows, { id, integrity, kind, generated }, view);
+    return canReload(rows, { id, integrity, kind, generated, continuation }, view);
 }
 
 // A tab may have missed several rounds. Reload only when every new
@@ -152,14 +152,13 @@ export function canReload(rows, job, view) {
         if (!Array.isArray(view.history)) return false;
         const first = view.history.length + 1;
         const round = rows.slice(first);
+        const replies = job.continuation ? round : round.slice(1);
         return (
-            round.length >= 2 &&
-            (job.generated == null || round.length === job.generated + 1) &&
-            round[0].is_user === true &&
+            replies.length > 0 &&
+            (job.generated == null || replies.length === job.generated) &&
+            (job.continuation || round[0].is_user === true) &&
             round.every((m) => m.extra?.chat_queue?.id === job.id) &&
-            round
-                .slice(1)
-                .every((m, i) => m.is_user === false && m.original_avatar && m.extra.chat_queue.index === i) &&
+            replies.every((m, i) => m.is_user === false && m.original_avatar && m.extra.chat_queue.index === i) &&
             matchesHistory(rows.slice(1, first), view.history, true)
         );
     }
@@ -284,7 +283,9 @@ function groupReply(job, choice, index) {
     const info = replyInfo(job, choice, index);
     // Native group regeneration treats adjacent replies with the same
     // gen_id as one round. Each speaker owns a separate message and swipe.
-    info.extra.gen_id = job.created;
+    // Counted responses are separate turns, so native Regenerate can
+    // replace the last one without discarding the entire conversation.
+    info.extra.gen_id = job.created + (job.sequence ? index : 0);
     return {
         name,
         is_user: false,
@@ -300,8 +301,10 @@ function groupReply(job, choice, index) {
 }
 
 export function turn(job) {
-    if (job.kind === 'group')
-        return [userTurn(job), ...job.alternatives.map((choice, index) => groupReply(job, choice, index))];
+    if (job.kind === 'group') {
+        const replies = job.alternatives.map((choice, index) => groupReply(job, choice, index));
+        return job.continuation ? replies : [userTurn(job), ...replies];
+    }
     const choices = job.replyCount ? job.alternatives : [job];
     const info = replyInfo(job, choices[0]);
     const response = {

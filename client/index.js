@@ -91,7 +91,7 @@ function start() {
         }, inDialog);
     }
 
-    function submit({ fromButton = false } = {}) {
+    function submit({ fromButton = false, groupOptions = false } = {}) {
         if (busy) return;
         if (view().mine) {
             if (snapshot.paused) {
@@ -112,12 +112,12 @@ function start() {
         // saved user message without adding an empty or duplicate user turn.
         const empty = !composer().value.trim();
         const source = empty && fromButton ? swipeTarget() : undefined;
-        if (empty && source?.kind !== 'reply') {
+        if (empty && source?.kind !== 'reply' && !(fromButton && active()?.groupId)) {
             composer().focus();
             return;
         }
         return perform(async () => {
-            const next = await enqueue({ source, count: panel.replyCount() });
+            const next = await enqueue({ source, count: panel.replyCount(), groupOptions });
             if (!next) return;
             accept(next);
             panel.reset();

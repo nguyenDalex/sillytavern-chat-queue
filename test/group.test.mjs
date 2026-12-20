@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { naturalOrder } from '../client/group-order.js';
+import { naturalOrder, repeatOrder, suggestedOrder } from '../client/group-order.js';
 import { captureGroup, groupPayload } from '../server/group.mjs';
 import { jobDetail } from '../server/index.mjs';
 import { capture } from '../server/model.mjs';
@@ -242,4 +242,68 @@ test('stopping a group turn keeps only completed speakers and releases all promp
     assert.equal(q.get('a', 'job').generated, 1);
     assert.equal(q.get('a', 'job').speakerCount, 2);
     assert.doesNotMatch(JSON.stringify(q.get('a', 'job')), /Hello|Robin|turn 1/);
+});
+
+test('counted replies start from the last speaker and cycle in the chosen order', () => {
+    const [jay, robin] = speakers;
+    const args = {
+        words: (s) => s.toLowerCase().split(' '),
+        shuffle: (a) => a,
+        defaultTalk: 1,
+        random: () => 0.2,
+    };
+    const history = [
+        { is_user: true, mes: 'Hello' },
+        { is_user: false, original_avatar: jay.avatar, mes: 'Robin' },
+    ];
+    const next = (mode, input = '') => suggestedOrder(speakers, history, input, mode, false, args);
+    for (const mode of ['list', 'pooled', 'natural']) {
+        assert.deepEqual(next(mode), repeatOrder([robin, jay], 10));
+        assert.deepEqual(next(mode, 'Jay'), repeatOrder([jay, robin], 10));
+    }
+    assert.deepEqual(next('manual'), []);
+    assert.deepEqual(repeatOrder([robin], 4), Array(4).fill(robin));
+    assert.deepEqual(repeatOrder(speakers, 3), [jay, robin, jay]);
+    assert.throws(() => next('other'), /supported/);
+});
+
+test('continuations validate the saved tail, including role, before using the captured template', () => {
+    const last = { is_user: false, mes: 'Sky' };
+    const make = (name) => ({
+        ...prompt(name),
+        messages: [
+            { role: 'assistant', content: 'Robin: Sky' },
+            { role: 'system', content: 'Speak as ' + name },
+        ],
+    });
+    const data = {
+        ...body,
+        message: undefined,
+        continuation: true,
+        sequence: true,
+        groupPayloads: [make('Robin')],
+    };
+    const first = capture(make('Jay North'), custom_url);
+    for (const tail of [
+        undefined,
+        { ...last, is_user: true },
+        { ...last, is_system: true },
+        { ...last, mes: 'wrong' },
+        { ...last, extra: { tool_invocations: [{}] } },
+    ])
+        assert.throws(() => captureGroup(data, first, tail));
+    assert.throws(() => captureGroup({ ...data, message: 'extra' }, first, last));
+    assert.throws(() => captureGroup({ ...data, sequence: false }, first, last));
+    assert.throws(() => captureGroup({ ...data, groupPayloads: [prompt('Robin')] }, first, last));
+    const job = captureGroup(data, first, last);
+    job.payload = job.groupPayloads[0];
+    job.generated = 1;
+    job.alternatives = [{ reply: 'A star', reasoning: 'hidden' }];
+    assert.deepEqual(groupPayload(job).messages, [
+        { role: 'assistant', content: 'Robin: Sky' },
+        { role: 'assistant', content: 'Jay North: A star' },
+        { role: 'system', content: 'Speak as Robin' },
+    ]);
+    const afterUser = { ...data, groupPayloads: [prompt('Robin')] };
+    assert.deepEqual(captureGroup(afterUser, payload, { is_user: true, mes: message }).slots, [2, 2]);
 });

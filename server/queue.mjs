@@ -110,6 +110,7 @@ export class Queue {
                 old.avatar !== job.avatar ||
                 old.chat !== job.chat ||
                 old.message !== job.message ||
+                (job.kind === 'group' && JSON.stringify(old.speakers) !== JSON.stringify(job.speakers)) ||
                 old.kind !== job.kind ||
                 old.swipeCount !== job.swipeCount ||
                 old.replyCount !== job.replyCount

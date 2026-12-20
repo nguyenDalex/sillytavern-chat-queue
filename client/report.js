@@ -1,4 +1,4 @@
-export const clientVersion = '1.14.0';
+export const clientVersion = '1.14.1';
 const version = (value) => (typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(value) ? value : null);
 // Compare numeric release components, including transitions like 1.9 → 1.10.
 export function versionGap(value) {

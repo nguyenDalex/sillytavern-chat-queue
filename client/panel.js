@@ -6,6 +6,7 @@ import { readHealth } from './health.js';
 import { createUpdateNotice } from './updates.js';
 import { bindQueueInput } from './input.js';
 import { active, canQueueWithEnter, composer, supportsQueue, swipeTarget } from './integration.js';
+import { autoModeOn, turnOffAutoMode } from './groups.js';
 import { createJobList } from './list.js';
 import { composerStatus } from './state.js';
 
@@ -27,8 +28,17 @@ function shortcutSetting(add, submit) {
     let connectedOnce = false;
     function updateButton() {
         const reply = !field.value.trim() && swipeTarget()?.kind === 'reply';
-        const title = reply ? 'Queue reply to last saved message' : 'Queue message';
-        add.title = !reply && connectedOnce && toggleEnter.checked ? title + ' (Enter)' : title;
+        const next = !field.value.trim() && active()?.groupId;
+        const title = next
+            ? 'Queue next group reply'
+            : reply
+              ? 'Queue reply to last saved message'
+              : 'Queue message';
+        add.title = next
+            ? 'Queue next group reply · Use the arrow for more'
+            : !reply && connectedOnce && toggleEnter.checked
+              ? title + ' (Enter)'
+              : title;
         add.setAttribute('aria-label', title);
     }
     function updateShortcut() {
@@ -80,7 +90,28 @@ export function createPanel(handlers) {
     const queueButton = createQueueButton(handlers, composer());
     const { add } = queueButton;
     const strip = button('cq-strip', 'View queued message');
-    document.getElementById('send_form').prepend(strip);
+    const auto = button(
+        'cq-strip cq-auto',
+        'Turn off Auto Mode to use the queue',
+        null,
+        'Auto Mode is on · Turn off to queue'
+    );
+    auto.hidden = true;
+    document.getElementById('send_form').prepend(auto, strip);
+    const updateAuto = () => {
+        auto.hidden = !active()?.groupId || !autoModeOn();
+    };
+    // Native SillyTavern also switches Auto Mode off on composer keyup.
+    document.getElementById('rm_group_automode')?.addEventListener('input', updateAuto);
+    composer().addEventListener('keyup', updateAuto);
+    auto.onclick = () => {
+        try {
+            turnOffAutoMode();
+            updateAuto();
+        } catch (error) {
+            warn(error);
+        }
+    };
 
     const panel = el('section', 'cq-panel');
     panel.id = 'cq-menu';
@@ -160,6 +191,7 @@ export function createPanel(handlers) {
         const { offline, paused, live, running, unread, needs, complete, mine } = view;
         setOffline(offline);
         updateButton();
+        updateAuto();
         options.onclick = () => queueOptions(view, handlers.update, handlers.refresh);
         options.classList.toggle('cq-configured', Boolean(view.rounds || view.autoRetry));
         unreadDot.hidden = !unread || offline;

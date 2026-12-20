@@ -56,13 +56,13 @@ export function revisionFor(raw, group) {
     return hash(JSON.stringify(settings) + '\0' + raw);
 }
 
-export function checkSpeakers(dirs, group, speakers) {
+export function checkSpeakers(dirs, group, speakers, sequence = false) {
     const enabled = [...new Set(group.members)].filter((avatar) => !group.disabled_members?.includes(avatar));
     if (
         !Array.isArray(speakers) ||
         !speakers.length ||
-        speakers.length > enabled.length ||
-        new Set(speakers.map((speaker) => speaker?.avatar)).size !== speakers.length ||
+        speakers.length > 10 ||
+        (!sequence && new Set(speakers.map((speaker) => speaker?.avatar)).size !== speakers.length) ||
         speakers.some(
             (speaker) =>
                 !groupPart(speaker?.avatar) ||
@@ -74,14 +74,17 @@ export function checkSpeakers(dirs, group, speakers) {
         )
     )
         throw new Problem('Choose enabled group members to reply.');
+    // A finite speaker plan may repeat or override the native order for
+    // this job. Membership, muted status and revision checks still apply.
     // Native activation modes: natural, list, manual, pooled.
     const mode = Number(group.activation_strategy ?? 0);
     if (
+        !sequence &&
         mode === 1 &&
         (speakers.length !== enabled.length || speakers.some((speaker, i) => speaker.avatar !== enabled[i]))
     )
         throw new Problem('Group speakers no longer match the list order.');
-    if (mode === 3 && speakers.length !== 1) throw new Problem('Pooled groups require one speaker.');
+    if (!sequence && mode === 3 && speakers.length !== 1) throw new Problem('Pooled groups require one speaker.');
     if (![0, 1, 2, 3].includes(mode)) throw new Problem('Unsupported group activation strategy.');
     try {
         if (

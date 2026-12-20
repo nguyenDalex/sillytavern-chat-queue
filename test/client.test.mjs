@@ -168,3 +168,24 @@ test('a saved user message is included once in a normal dry run, even without a 
     assert.deepEqual(await capturePrompt(context), ['already sent']);
     assert.deepEqual(context.chat, [user]);
 });
+
+test('continuing from a greeting captures the last assistant once and restores it even on failure', async () => {
+    const context = dryRun(async function (type, options, dry) {
+        assert.equal(type, 'normal');
+        assert.ok(dry);
+        assert.equal(this.chat.length, 1);
+        assert.equal(this.chat[0].is_user, false);
+        this.chat[0].mes = 'Expanded greeting';
+        throw new Error('capture failed');
+    });
+    context.chat[0].is_user = false;
+    const before = context.chat[0];
+    await assert.rejects(
+        capturePrompt(context, { ...before, extra: { cq_draft: 'test' } }, true),
+        /capture failed/
+    );
+    assert.equal(context.chat.length, 1);
+    assert.equal(context.chat[0], before);
+    assert.equal(before.mes, 'Hello {{user}}');
+    assert.equal(context.eventSource.listenerCount('prompt'), 0);
+});

@@ -4,7 +4,7 @@ import { session } from './model.mjs';
 import { EndpointProblem } from './endpoint.mjs';
 import { withEndpoint } from './relay.mjs';
 
-export const pluginVersion = '1.14.0';
+export const pluginVersion = '1.14.1';
 
 // Only query the saved local connection through SillyTavern's normal model
 // list route. Never return model names, addresses, credentials or raw errors.

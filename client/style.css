@@ -28,7 +28,7 @@ dialog.cq-review,
     min-width: 32px;
 }
 .cq-split[hidden],
-.cq-split .cq-arrow[hidden],
+.cq-split .cq-extra[hidden],
 #cq-options[hidden],
 #cq-options [hidden],
 #cq-menu[hidden],
@@ -145,6 +145,7 @@ button.cq-strip {
     border-left: 3px solid var(--cq-accent);
     font-size: 0.85rem;
 }
+button.cq-strip.cq-auto,
 button.cq-strip.cq-held {
     border-left-color: var(--cq-warn);
     white-space: normal;
@@ -823,6 +824,44 @@ dialog.cq-editor {
     justify-content: flex-end;
     gap: 10px;
 }
+.cq-group-options .cq-options-grid {
+    margin: 8px 0 16px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.cq-group-options .cq-options-grid .cq-control { padding-inline: 0; }
+.cq-group-options .cq-roster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.cq-group-options .cq-roster .cq-control {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.cq-group-options .cq-control[aria-pressed='true'] {
+    background: var(--cq-accent);
+    border-color: transparent;
+    color: #122822;
+}
+.cq-group-options .cq-rank:not(:empty) {
+    min-width: 20px;
+    line-height: 20px;
+    border-radius: 50%;
+    background: #122822;
+    color: var(--cq-accent);
+    font-size: 12px;
+}
+.cq-group-options .cq-rank:empty { display: none; }
+.cq-plan {
+    margin-block: 14px 16px;
+    padding: 10px 12px;
+    border-radius: var(--cq-control-radius);
+    background: var(--cq-hover);
+    color: var(--cq-accent);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
 @keyframes cq-spin {
     to {
         transform: rotate(360deg);
@@ -975,9 +1014,6 @@ dialog.cq-editor {
     border: 0;
     border-radius: 9px 0 0 9px;
     align-self: stretch;
-}
-.cq-split:has(.cq-arrow[hidden]) #cq-add {
-    border-radius: 9px;
 }
 .cq-split .cq-arrow,
 #cq-options button {

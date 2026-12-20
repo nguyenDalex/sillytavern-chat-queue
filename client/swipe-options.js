@@ -27,6 +27,7 @@ export function createQueueButton({ submit, addSwipes }, field) {
     document.body.append(menu);
 
     let extra = 0;
+    let groupChat = false;
     try {
         const total = Number(localStorage.getItem(key));
         if (Number.isInteger(total) && total >= 1 && total <= 10) extra = total - 1;
@@ -66,7 +67,7 @@ export function createQueueButton({ submit, addSwipes }, field) {
     function close() {
         saved.reset();
         menu.hidden = true;
-        arrow.setAttribute('aria-expanded', 'false');
+        if (!groupChat) arrow.setAttribute('aria-expanded', 'false');
     }
     for (let i = 0; i <= 9; i++) {
         const option = button(
@@ -94,6 +95,7 @@ export function createQueueButton({ submit, addSwipes }, field) {
     }
     update();
     arrow.onclick = () => {
+        if (groupChat) return submit({ fromButton: true, groupOptions: true });
         if (!menu.hidden) return close();
         saved.open();
         update();
@@ -140,13 +142,29 @@ export function createQueueButton({ submit, addSwipes }, field) {
     window.visualViewport?.addEventListener('scroll', position);
     return {
         add,
-        replyCount: () => (arrow.hidden ? 1 : extra + 1),
+        replyCount: () => (groupChat ? 1 : extra + 1),
         close,
         render(visible, disabled, isGroup) {
             group.hidden = !visible;
             add.disabled = disabled;
-            arrow.hidden = isGroup;
-            arrow.disabled = disabled || isGroup;
+            arrow.disabled = disabled;
+            if (groupChat !== isGroup) {
+                close();
+                groupChat = isGroup;
+                badge.hidden = isGroup;
+                if (isGroup) {
+                    arrow.title = 'Group options · Choose speakers and reply count';
+                    arrow.setAttribute('aria-label', arrow.title);
+                    arrow.setAttribute('aria-haspopup', 'dialog');
+                    arrow.removeAttribute('aria-controls');
+                    arrow.removeAttribute('aria-expanded');
+                } else {
+                    arrow.removeAttribute('aria-haspopup');
+                    arrow.setAttribute('aria-controls', menu.id);
+                    arrow.setAttribute('aria-expanded', 'false');
+                    update();
+                }
+            }
             if (!menu.hidden && (!visible || arrow.disabled || saved.changed())) close();
         },
     };

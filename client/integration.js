@@ -1,7 +1,7 @@
 // Manager installs load this module one directory deeper than ZIP installs.
 import * as ST from '/script.js';
 import { openGroupById } from '/scripts/group-chats.js';
-import { asSpeaker, planGroup } from './groups.js';
+import { asSpeaker, planGroup, autoModeOn, confirmAutoModeOff } from './groups.js';
 import { hasPendingFileAttachment } from '/scripts/chats.js';
 import { getRegexedString, regex_placement } from '/scripts/extensions/regex/engine.js';
 import { createGenerationParameters, getChatCompletionModel } from '/scripts/openai.js';
@@ -93,7 +93,7 @@ export async function request(route, body = {}, signal) {
 
 let preparing = false;
 let lastAttempt;
-export async function enqueue({ source, count = 1 } = {}) {
+export async function enqueue({ source, count = 1, groupOptions = false } = {}) {
     const c = context();
     const target = active();
     const field = composer();
@@ -101,11 +101,19 @@ export async function enqueue({ source, count = 1 } = {}) {
     const kind = target?.groupId ? 'group' : (source?.kind ?? 'normal');
     const swiping = kind === 'swipe';
     if (!target) throw new Error('Open a saved character or group chat first.');
+    const continuation = Boolean(target.groupId && !raw.trim());
+    if (groupOptions && !target.groupId) throw new Error('Reopen the group to choose speakers.');
+    if (continuation && !c.chat.at(-1)?.mes?.trim()) throw new Error('Start the group with a message first.');
     if (source) {
         const current = swipeTarget();
         if (!current || current.kind !== kind || current.last !== source.last)
             throw new Error('The last message changed. Reopen the swipe picker.');
-    } else if (!raw.trim()) throw new Error('Type a message first.');
+    } else if (!raw.trim() && !continuation) throw new Error('Type a message first.');
+    if (target.groupId && autoModeOn()) {
+        if (!(await confirmAutoModeOff(c))) return null;
+        if (!matches(target) || composer().value !== raw || c.chat !== context().chat)
+            throw new Error('The group changed. Check the conversation and queue again.');
+    }
     if (preparing || edited())
         throw new Error('Finish editing, saving or generating, and remove any attachments first.');
     if (!source && raw.trimStart().startsWith('/')) throw new Error('Send commands with the normal Send button.');
@@ -117,22 +125,26 @@ export async function enqueue({ source, count = 1 } = {}) {
     const model = getChatCompletionModel(settings);
     const key = JSON.stringify([target, kind, source ? null : raw, count, model, settings.custom_url]);
     const id = lastAttempt?.key === key ? lastAttempt.id : requestId();
-    const message = source
-        ? undefined
-        : c.substituteParams(getRegexedString(raw.trim(), regex_placement.USER_INPUT));
+    const message =
+        source || continuation
+            ? undefined
+            : c.substituteParams(getRegexedString(raw.trim(), regex_placement.USER_INPUT));
     const persona =
         ST.user_avatar in c.powerUserSettings.personas ? c.getThumbnailUrl('persona', ST.user_avatar) : undefined;
-    const draft = source
-        ? undefined
-        : {
-              name: c.name1,
-              mes: message,
-              is_user: true,
-              is_system: false,
-              send_date: new Date().toISOString(),
-              extra: { cq_draft: id },
-              force_avatar: persona,
-          };
+    const last = c.chat.at(-1);
+    const draft = continuation
+        ? { ...last, extra: { ...last.extra, cq_draft: id } }
+        : source
+          ? undefined
+          : {
+                name: c.name1,
+                mes: message,
+                is_user: true,
+                is_system: false,
+                send_date: new Date().toISOString(),
+                extra: { cq_draft: id },
+                force_avatar: persona,
+            };
     const userText = kind === 'reply' ? source.last.mes.trim() : message;
     const initialView = view(c);
     const assertCurrent = () => {
@@ -140,6 +152,7 @@ export async function enqueue({ source, count = 1 } = {}) {
             !matches(target) ||
             target.integrity !== active().integrity ||
             composer().value !== raw ||
+            (target.groupId && autoModeOn()) ||
             occupied() ||
             c.chat !== context().chat ||
             JSON.stringify(view(context())) !== JSON.stringify(initialView)
@@ -158,18 +171,24 @@ export async function enqueue({ source, count = 1 } = {}) {
     wait.showModal();
     preparing = true;
     try {
-        const speakers = target.groupId ? await planGroup(c, raw) : undefined;
+        const speakers = target.groupId ? await planGroup(c, raw, groupOptions) : undefined;
         if (speakers === null) return null;
         assertCurrent();
-        const { revision } = await request('anchor', { ...target, view: initialView });
+        const sequence = continuation || groupOptions;
+        const { revision, groupSequences } = await request('anchor', { ...target, view: initialView });
+        if (sequence && !groupSequences)
+            throw new Error(
+                'Group continuations and speaker selection need server plugin 1.14.1 or later. Open Queue options → Diagnostics.'
+            );
         assertCurrent();
         const build = async (turn) => {
-            const prompt = await capturePrompt(c, turn);
+            const prompt = await capturePrompt(c, turn, continuation);
             assertCurrent();
             if (
                 !Array.isArray(prompt) ||
                 !prompt.length ||
                 (!swiping &&
+                    !continuation &&
                     !prompt.some(
                         (m) => m.role === 'user' && typeof m.content === 'string' && m.content.includes(userText)
                     ))
@@ -189,10 +208,15 @@ export async function enqueue({ source, count = 1 } = {}) {
         };
         const payloads = [];
         if (speakers) {
+            // A repeated speaker reuses their native template. Earlier replies
+            // are inserted by the worker at generation time.
+            const templates = new Map();
             for (const speaker of speakers) {
                 wait.textContent =
                     'Preparing ' + speaker.name + ' (' + (payloads.length + 1) + '/' + speakers.length + ')…';
-                payloads.push(await asSpeaker(c, speaker, draft, build));
+                if (!templates.has(speaker.avatar))
+                    templates.set(speaker.avatar, await asSpeaker(c, speaker, draft, build));
+                payloads.push(templates.get(speaker.avatar));
             }
         } else payloads.push(await build(draft));
         const [payload, ...groupPayloads] = payloads;
@@ -202,14 +226,14 @@ export async function enqueue({ source, count = 1 } = {}) {
             id,
             kind,
             ...(speakers
-                ? { speakers, groupPayloads, namesBehavior: settings.names_behavior }
+                ? { speakers, groupPayloads, namesBehavior: settings.names_behavior, continuation, sequence }
                 : swiping
                   ? { swipeCount: count }
                   : { replyCount: count }),
             revision,
             user: c.name1,
             message,
-            persona,
+            persona: continuation ? undefined : persona,
             payload,
         });
         lastAttempt = null;
@@ -237,7 +261,7 @@ export function watchCurrent(jobs) {
     const here = active();
     if (!here || watched?.integrity !== here.integrity) watched = undefined;
     const job = jobs.find((j) => pending(j) && follows(j, here));
-    if (job) watched = { id: job.id, integrity: here.integrity, kind: job.kind };
+    if (job) watched = { id: job.id, integrity: here.integrity, kind: job.kind, continuation: job.continuation };
     if (watched && jobs.some((j) => j.id === watched.id && j.state === 'cancelled')) watched = undefined;
 }
 

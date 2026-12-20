@@ -47,6 +47,8 @@ The Standard and Docker Compose installers can back up the configuration and ena
 
 You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
 
+**To continue a group chat without typing**, click **Queue** for one reply. Use the arrow beside it to plan up to 10 replies and choose speakers.
+
 [Queue a group turn](docs/usage.md#group-chats) · [Add extra swipes](docs/usage.md#adding-swipes) · [Edit or reorder jobs](docs/usage.md#editing-and-reordering) · [Schedule a start](docs/usage.md#schedule) · [Recover from outages](docs/usage.md#queue-protection)
 
 ## Update or remove

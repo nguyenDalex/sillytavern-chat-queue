@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.1 (unreleased)
+
+- Click **Queue** in an empty group composer to continue from the last saved message. Only character replies are added.
+- Open the arrow beside **Queue** to plan 1–10 replies with or without a draft. Pick a speaker order for this job or use the suggested order.
+- Show a shortcut above the composer to turn off native Auto Mode. Let an active generation finish before queuing.
+
 ## 1.14.0
 
 - Queue native group chats alongside character chats. List, Natural, Pooled and Manual groups can finish a turn with the browser closed.

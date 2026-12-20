@@ -107,18 +107,21 @@ export async function init(router) {
     post('/list', (owner) => queue.list(owner));
     post('/anchor', (owner, dirs, body) => {
         if (body.groupId && !barrier.group) throw new Problem('Native group saves are unavailable.');
-        return { revision: anchor(dirs, body, body.view) };
+        return { revision: anchor(dirs, body, body.view), groupSequences: barrier.group };
     });
     post('/enqueue', async (owner, dirs, body) => {
         if (body.kind === 'group' && !barrier.group) throw new Problem('Native group saves are unavailable.');
         const swiping = body.kind === 'swipe';
         const replying = body.kind === 'reply';
+        const continuation = body.kind === 'group' && body.continuation === true;
         const replyCount = body.replyCount ?? 1;
         if (
             ![undefined, 'normal', 'reply', 'swipe', 'group'].includes(body.kind) ||
             typeof body.avatar !== 'string' ||
             (body.kind !== 'group' &&
-                (body.groupId !== undefined ||
+                (body.continuation !== undefined ||
+                    body.sequence !== undefined ||
+                    body.groupId !== undefined ||
                     body.speakers !== undefined ||
                     body.groupPayloads !== undefined ||
                     body.avatar.startsWith('group:'))) ||
@@ -129,7 +132,7 @@ export async function init(router) {
             replyCount > 10 ||
             (swiping && (!Number.isInteger(body.swipeCount) || body.swipeCount < 1 || body.swipeCount > 10)) ||
             (replying && body.message !== undefined) ||
-            (!swiping && !replying && !text(body.message, 32000)) ||
+            (!swiping && !replying && !continuation && !text(body.message, 32000)) ||
             !text(body.label, 256) ||
             !text(body.user, 256) ||
             !text(body.integrity, 128) ||
@@ -140,7 +143,8 @@ export async function init(router) {
         const savedURL = () =>
             JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings.json'), 'utf8')).oai_settings?.custom_url;
         const payload = capture(body.payload, savedURL(), swiping ? 'swipe' : 'normal');
-        const group = body.kind === 'group' ? captureGroup(body, payload) : {};
+        const last = continuation ? readChat(dirs, body).rows.at(-1) : undefined;
+        const group = body.kind === 'group' ? captureGroup(body, payload, last) : {};
         await resolveEndpoint(payload.custom_url);
         if (savedURL() !== payload.custom_url)
             throw new Problem('Connection changed. Check your model and queue again.');

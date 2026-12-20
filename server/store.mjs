@@ -32,6 +32,7 @@ function summarize(job) {
         'groupId',
         'freshGroupSize',
         'speakerCount',
+        'continuation',
         'swipeCount',
         'replyCount',
         'generated',
@@ -57,7 +58,7 @@ function summarize(job) {
         ...summary,
         speakers: job.speakers,
         recovery: recoveryKind(job),
-        preview: job.message.slice(0, 120),
+        preview: job.continuation ? 'Continue group chat' : job.message.slice(0, 120),
         hasReply: job.replyCount
             ? job.state === 'review'
             : Boolean(job.reply || ((job.kind === 'group' || job.state === 'review') && job.alternatives?.length)),

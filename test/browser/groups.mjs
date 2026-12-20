@@ -53,6 +53,7 @@ async function createGroup(page, strategy, name = 'Field team', chat = 'Stargazi
                     disabled_members: joined ? [] : ['Mira.png'],
                     generation_mode: joined ? 1 : 0,
                     activation_strategy: strategy,
+                    auto_mode_delay: 90,
                     chat_id: chat,
                     chats: [chat],
                 }),
@@ -66,7 +67,8 @@ async function createGroup(page, strategy, name = 'Field team', chat = 'Stargazi
         { strategy, name, chat, joined }
     );
     await page.locator('#cq-add:enabled').waitFor();
-    await page.locator('.cq-arrow').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /Group options/ }).waitFor();
+    assert.equal(await page.locator('.cq-extra').isVisible(), false);
     return group;
 }
 
@@ -365,3 +367,153 @@ test('joined cards retain all speakers and refresh a reopened fresh group', { ti
         .filter({ hasText: replies.at(-1).mes })
         .waitFor();
 });
+
+test(
+    'an empty Queue click adds just the next character reply, then a typed plan overrides List once',
+    { timeout: 60000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { distinctCards: true });
+        site.release();
+        const page = await open(browser, site);
+        const group = await createGroup(page, 1);
+        const initial = groupRows(site, group);
+        assert.equal(initial.at(-1).name, 'Piper');
+        const next = page.getByRole('button', { name: 'Queue next group reply' });
+        const res = page.waitForResponse((r) => r.url().endsWith('/chat-queue/enqueue'));
+        await next.click();
+        const response = await res;
+        assert.ok(response.ok(), await response.text());
+        await until(() => groupRows(site, group).length === initial.length + 1, 'single continuation');
+        const first = groupRows(site, group).at(-1);
+        assert.equal(first.name, 'Rowan');
+        assert.equal(first.is_user, false);
+        assert.ok(first.extra.chat_queue.id);
+        assert.equal(site.calls[0].messages.filter((m) => m.role === 'user').length, 0);
+        assert.ok(site.calls[0].messages.some((m) => m.content.includes(initial.at(-1).mes)));
+        await page.locator('#chat .mes.last_mes').filter({ hasText: first.mes }).waitFor();
+        await page.locator('#send_textarea').fill(question);
+        const options = page.getByRole('button', { name: /Group options/ });
+        await options.click();
+        const dialog = page.locator('dialog.cq-group-options');
+        await dialog.getByRole('button', { name: 'Piper' }).click();
+        await dialog.getByRole('button', { name: 'Queue 1 reply' }).click();
+        await until(
+            () => groupRows(site, group).length === initial.length + 3,
+            'one typed message + chosen speaker'
+        );
+        const rows = groupRows(site, group);
+        assert.deepEqual(
+            rows.slice(initial.length).map((m) => m.name),
+            ['Rowan', 'Alex', 'Piper']
+        );
+        assert.equal(rows.at(-2).mes, question);
+        assert.equal(site.calls.length, 2);
+        assert.equal(
+            await page.evaluate(() => {
+                const c = SillyTavern.getContext();
+                return c.groups.find((g) => g.id === c.groupId).activation_strategy;
+            }),
+            1
+        );
+    }
+);
+
+test(
+    'mobile group plan repeats speakers after Chromium exits without a user turn',
+    { timeout: 90000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser, { distinctCards: true, stream: true });
+        const page = await open(browser, site, true);
+        const group = await createGroup(page, 0);
+        const initial = groupRows(site, group);
+        await pause(page);
+        const options = page.getByRole('button', { name: /Group options/ });
+        await options.tap();
+        const dialog = page.locator('dialog.cq-group-options');
+        assert.equal(await dialog.getByRole('button', { name: 'Mira' }).count(), 0);
+        await dialog.getByRole('button', { name: '4 replies', exact: true }).tap();
+        await dialog.getByRole('button', { name: 'Rowan' }).tap();
+        await dialog.getByRole('button', { name: 'Piper' }).tap();
+        assert.equal(await dialog.locator('.cq-plan').textContent(), 'Rowan → Piper → Rowan → Piper');
+        assert.ok(
+            await dialog.evaluate(
+                (d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth
+            )
+        );
+        if (process.env.CAPTURE_DIR)
+            await dialog.screenshot({ path: path.join(process.env.CAPTURE_DIR, 'group-options.png') });
+        const res = page.waitForResponse((r) => r.url().endsWith('/chat-queue/enqueue'));
+        await dialog.getByRole('button', { name: 'Queue 4 replies' }).tap();
+        const response = await res;
+        assert.ok(response.ok(), await response.text());
+        assert.deepEqual(groupRows(site, group), initial);
+        await page.locator('#cq-badge').tap();
+        await page.locator('.cq-waiting').filter({ hasText: '1 of 4' }).waitFor();
+        await page.getByRole('button', { name: 'Resume queue' }).tap();
+        await until(() => site.calls.length === 1, 'first request');
+        await browser.close();
+        assert.equal(browser.isConnected(), false);
+        site.release();
+        await until(
+            () => groupRows(site, group).length === initial.length + 4,
+            'four replies with no added user turn'
+        );
+        const saved = groupRows(site, group);
+        assert.deepEqual(saved.slice(1, initial.length), initial.slice(1));
+        const replies = saved.slice(initial.length);
+        assert.deepEqual(
+            replies.map((m) => m.name),
+            ['Rowan', 'Piper', 'Rowan', 'Piper']
+        );
+        assert.equal(new Set(replies.map((m) => m.extra.gen_id)).size, 4);
+        assert.equal(site.calls.length, 4);
+        for (const [i, call] of site.calls.entries()) {
+            assert.equal(call.messages.filter((m) => m.role === 'user').length, 0);
+            assert.equal(call.messages.at(-1).content, '[Write the next reply only as ' + replies[i].name + '.]');
+            assert.deepEqual(
+                call.messages.slice(-i - 1, -1).map((m) => m.content),
+                replies.slice(0, i).map((m) => m.name + ': ' + m.mes)
+            );
+        }
+    }
+);
+
+test(
+    'native Auto Mode has a visible shortcut and cancelling a group plan keeps the draft',
+    { timeout: 60000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser);
+        const page = await open(browser, site);
+        const group = await createGroup(page, 1);
+        const before = groupRows(site, group);
+        await page.locator('#rm_group_automode').evaluate((button) => button.click());
+        const warning = page.getByRole('button', { name: 'Turn off Auto Mode to use the queue' });
+        await warning.click();
+        await warning.waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#rm_group_automode').isChecked(), false);
+        await page.locator('#rm_group_automode').evaluate((button) => button.click());
+        await page.locator('#cq-add').click();
+        const popup = page.locator('dialog[open]').filter({ hasText: 'Auto Mode is on' });
+        await popup.locator('.popup-button-cancel').click();
+        // Native popups keep the composer inert during their closing animation.
+        await popup.waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#rm_group_automode').isChecked(), true);
+        await page.locator('#send_textarea').fill(question);
+        assert.equal(await page.locator('#send_textarea').inputValue(), question);
+        await page.getByRole('button', { name: /Group options/ }).click();
+        await popup.locator('.popup-button-ok').click();
+        const dialog = page.getByRole('dialog', { name: 'Queue a group message' });
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        assert.equal(await page.locator('#rm_group_automode').isChecked(), false);
+        await page.locator('dialog.cq-wait').waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#send_textarea').inputValue(), question);
+        assert.deepEqual(groupRows(site, group), before);
+        assert.equal(site.calls.length, 0);
+    }
+);

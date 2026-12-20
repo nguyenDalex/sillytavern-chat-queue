@@ -2,7 +2,36 @@ import * as ST from '/script.js';
 import { group_activation_strategy as strategy, is_group_automode_enabled } from '/scripts/group-chats.js';
 import { extractAllWords, shuffle } from '/scripts/utils.js';
 import { el } from './dom.js';
-import { naturalOrder } from './group-order.js';
+import { naturalOrder, suggestedOrder } from './group-order.js';
+import { chooseGroupReplies } from './group-options.js';
+
+export const autoModeOn = () => is_group_automode_enabled;
+
+export function turnOffAutoMode() {
+    const toggle = document.getElementById('rm_group_automode');
+    if (is_group_automode_enabled && toggle?.checked) toggle.click();
+    if (is_group_automode_enabled) throw new Error('Uncheck Auto Mode in Character Management → Group Controls.');
+}
+
+export async function confirmAutoModeOff(c) {
+    const note = el('div', '');
+    note.append(
+        el('h3', '', 'Auto Mode is on'),
+        el(
+            'p',
+            '',
+            'Auto Mode can change the conversation while a queued reply is being prepared. Turn it off to use the queue. Any reply in progress can finish.'
+        )
+    );
+    const answer = await c.callGenericPopup(note, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: ST.isGenerating() ? 'Turn off Auto Mode' : 'Turn off and continue',
+        cancelButton: 'Cancel',
+    });
+    if (answer !== c.POPUP_RESULT.AFFIRMATIVE || SillyTavern.getContext().groupId !== c.groupId) return false;
+    turnOffAutoMode();
+    if (ST.isGenerating()) throw new Error('Auto Mode is off. Let the current reply finish, then select Queue.');
+    return true;
+}
 
 async function manual(c, members) {
     const form = el('div', 'cq-speakers');
@@ -25,7 +54,7 @@ async function manual(c, members) {
     return selected;
 }
 
-export async function planGroup(c, raw) {
+export async function planGroup(c, raw, options) {
     if (is_group_automode_enabled) throw new Error('Turn off group Auto mode before queuing a message.');
     await c.unshallowGroupMembers(c.groupId);
     const group = c.groups.find((g) => g.id === c.groupId);
@@ -35,17 +64,26 @@ export async function planGroup(c, raw) {
         .map((avatar) => c.characters.find((ch) => ch.avatar === avatar));
     if (!members.length || members.some((ch) => !ch?.name || ch.shallow))
         throw new Error('Check the group for missing characters and enable at least one speaker.');
+    const activation = Number(group.activation_strategy ?? strategy.NATURAL);
+    const tools = { words: extractAllWords, shuffle, defaultTalk: ST.talkativeness_default };
+    if (options || !raw.trim()) {
+        const mode = Object.keys(strategy)
+            .find((key) => strategy[key] === activation)
+            ?.toLowerCase();
+        const automatic = suggestedOrder(members, c.chat, raw.trim(), mode, group.allow_self_responses, tools);
+        const order =
+            options || !automatic.length
+                ? await chooseGroupReplies(members, automatic, Boolean(raw.trim()))
+                : automatic.slice(0, 1);
+        return order?.map(({ avatar, name }) => ({ avatar, name })) ?? null;
+    }
     let selected;
-    switch (Number(group.activation_strategy ?? strategy.NATURAL)) {
+    switch (activation) {
         case strategy.LIST:
             selected = members;
             break;
         case strategy.NATURAL:
-            selected = naturalOrder(members, raw, {
-                words: extractAllWords,
-                shuffle,
-                defaultTalk: ST.talkativeness_default,
-            });
+            selected = naturalOrder(members, raw, tools);
             break;
         case strategy.POOLED:
             selected = [members[Math.floor(Math.random() * members.length)]];
@@ -78,7 +116,7 @@ export async function asSpeaker(c, speaker, draft, build) {
             ...draft,
             get is_user() {
                 if (c.chat.at(-1) === this && !ST.name2 && current()) ST.setCharacterName(speaker.name);
-                return true;
+                return draft.is_user;
             },
         });
         if (!current() || ST.name2 !== speaker.name)

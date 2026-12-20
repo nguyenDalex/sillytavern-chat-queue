@@ -19,28 +19,29 @@ You can queue one job per chat, including separate chats with the same character
 
 ### Group chats
 
-Update both components to 1.14.0 or later. Open a saved SillyTavern group, turn off **Auto mode**, type a message and choose **Queue**. One turn uses one queue slot. Once it shows **Queued** or **Generating**, you can quit the browser.
+Update both components to 1.14.1 or later. If native **Auto Mode** is on, use the shortcut above the message box to switch it off. Let any current generation finish.
 
-| Group setting | Who replies |
+| Action | Result |
 | --- | --- |
-| List | All enabled members, in list order. |
-| Natural | Mentions first, then members selected by talkativeness. At least one member replies. |
-| Pooled | One random enabled member for the new user turn. |
-| Manual | Choose one or more speakers in the popup. They reply in list order. |
+| Leave the message box empty and click **Queue** | Continue from the last saved text with one character reply. Manual groups ask you to choose a speaker. Empty Enter does nothing. |
+| Type a message and press **Enter** or click **Queue** | Send the message once and use the group's usual reply strategy. |
+| Open the arrow beside **Queue**, with or without a draft | [Plan 1–10 replies](group-options.png). Accept the suggested order or tap speakers in the order you want. Review the preview and confirm. |
 
-The queue selects up to 10 speakers per turn and skips muted members. If more than 10 would reply, choose fewer in Manual mode. The queue shows the current speaker and their position. Select the row to reopen that specific group conversation.
+**Total replies** counts individual character messages. With four replies and two speakers selected, the order is Rowan → Piper → Rowan → Piper. Tap a selected name to remove it. Your choices apply to this job only. Muted members cannot reply.
 
-The browser prepares a separate prompt for each speaker. The server adds earlier replies from the same turn as it goes and drops each used prompt after that speaker finishes. It excludes private reasoning. Leave room in the model context for those replies. World Info and other browser-side prompt settings stay as captured.
+With a typed message, List uses all enabled members in order, Natural uses mentions and talkativeness, Pooled picks one member and Manual opens the speaker picker. For a continuation, List advances from the previous speaker, Natural considers the last message and Pooled favors members who have yet to speak. Manual requires a selection.
 
-The worker saves your message and all replies together, even with **First replies first** enabled. **Pause** takes effect between speakers. **Stop** keeps finished replies. If a generation fails, retry resumes at that speaker. If the chat or group settings change, review the item before retrying.
+The queue fixes the speaker order when you confirm. The server passes each reply to later speakers and leaves out private reasoning. Allow enough context for the conversation to grow. World Info and other prompt settings stay as captured.
 
-For a different message or speaker list, cancel before generation and queue again. Editing, extra swipes and answering the last saved message are available in one-to-one chats only.
+One job uses one queue slot. Once it shows **Queued** or **Generating**, you can close the browser. Select the row to reopen the group. The server saves the replies together. **Pause** takes effect between speakers. **Stop** keeps finished replies. Retry resumes at the failed speaker. If the chat or group changes, review the job before retrying.
+
+Cancel and queue again to change a pending plan. Editing a queued message and generating extra swipes are available in one-to-one chats only.
 
 [Group progress](group.png) · [Manual speaker selection on mobile](group-manual.png)
 
 ### Adding swipes
 
-Open the arrow beside **Queue** and choose a count. Selecting a number alone never starts generation. The browser remembers your choice.
+In a one-to-one chat, open the arrow beside **Queue** and choose a count. Selecting a number alone never starts generation. The browser remembers your choice.
 
 | What you want | Action | Result |
 | --- | --- | --- |
