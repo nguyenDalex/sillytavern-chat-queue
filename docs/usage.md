@@ -12,7 +12,7 @@
 
 **Pause** lets the current generation finish. Keep adding messages with **Enter** or **Queue** in other chats. You can also pause an empty queue and build a list before starting. **Resume** starts the next waiting job immediately. Use the arrow beside it to [schedule a start](#schedule). Each chat can have one pending message or swipe batch at a time. Both use a snapshot of that chat and a completed save changes its version.
 
-![Three paused jobs waiting for Resume](paused.png)
+[<img src="paused.png" width="383" alt="Three paused jobs waiting for Resume">](paused.png)
 
 You can cancel a waiting item or stop generation before the saving step. Stopping discards late output even if the model takes a while to stop.
 
@@ -58,7 +58,7 @@ Select the model, connect, let SillyTavern save the settings, then open **Option
 
 Chat Queue compares the installed versions when SillyTavern loads and when you open the queue. A warning shows which component is behind. This check uses your own SillyTavern server and sends no model settings. It does not check GitHub for new releases.
 
-![Mobile queue showing a server plugin update warning and copy command button](update.png)
+[<img src="update.png" width="304" alt="Mobile queue showing a server plugin update warning and copy command button">](update.png)
 
 1. Finish pending jobs and back up your chats. Update Chat Queue in **Manage extensions** and refresh. If the browser is behind the server, this may be all you need.
 2. If the server is behind, open the queue and select **View update instructions**. You can also reach it through **Options → Diagnostics**. Give the version numbers to the server owner if you lack admin access.
@@ -71,7 +71,7 @@ If an older installation says **Choose a local HTTP Custom Chat Completion conne
 
 Select the numbered circle and choose **Options → Diagnostics**. Checks run the first time you open this tab. Switch back to **General** to continue editing queue options. Select **Run checks** to refresh the checks and your [storage summary](#storage-and-access). When the server plugin is offline, **Options** opens directly to **Diagnostics**.
 
-![Queue diagnostics with the storage estimate, recovery window and history retention controls](diagnostics.png)
+[<img src="diagnostics.png" width="464" alt="Queue diagnostics with the storage estimate, recovery window and history retention controls">](diagnostics.png)
 
 - **Selected model unchecked** with a version warning means the model check was skipped until the browser and server versions match.
 - **Server plugin unreachable** can mean that the server component is missing, old or disabled, the session has expired, or SillyTavern cannot be reached. Confirm both components are installed, check `enableServerPlugins`, restart the server and refresh. If the circle itself is missing, check the browser extension installation first.
@@ -80,15 +80,15 @@ Select the numbered circle and choose **Options → Diagnostics**. Checks run th
 - **Privacy overview** explains where prompts go, what stays on the server and which records you can clear.
 - **Preview report** shows the exact text before you choose **Copy diagnostics**. The report contains version numbers, predefined statuses and counts of held or unresolved jobs by category. It excludes conversations, character and account names, model IDs, API addresses, keys and raw errors. If the browser blocks clipboard access, select the report shown in the dialog. Review the report before sharing it. Nothing is posted automatically.
 
-![Privacy overview in the Diagnostics tab](privacy.png)
+[<img src="privacy.png" width="422" alt="Privacy overview in the Diagnostics tab">](privacy.png)
 
-![Diagnostics report ready to review and copy](report.png)
+[<img src="report.png" width="422" alt="Diagnostics report ready to review and copy">](report.png)
 
 ## Message controls
 
 ### Adding swipes
 
-![Queue arrow with three extra swipes selected](extra.png)
+[<img src="extra.png" width="600" alt="Queue arrow with three extra swipes selected">](extra.png)
 
 Open the arrow beside **Queue** to choose **0–9 extra swipes**. The arrow remembers the same count for new messages and saved chats on this browser. Choosing a number alone never starts a job.
 
@@ -100,13 +100,13 @@ All choices answer the same message using the context captured when you queued i
 
 **When your own message is last**, choose **0–9** and tap **Queue reply to last message**. Two extra swipes give you three choices on one new character reply. Chat Queue uses your saved message once and preserves earlier replies and their swipe selections.
 
-![Queue a character reply with two extra swipes for the last saved user message](last-user.png)
+[<img src="last-user.png" width="285" alt="Queue a character reply with two extra swipes for the last saved user message">](last-user.png)
 
 With an empty composer, you can also choose the count from the arrow beside **Queue** and click **Queue**. Pressing Enter with an empty composer does not queue a reply. If a job for this chat is already waiting or running, use **Adjust swipes** on that queue item. Canceling a queued reply keeps your saved message in the chat.
 
 **When the character’s reply is last**, choose **1–9** and tap **Add swipes to last reply**. This works for a saved one-to-one chat ending in a plain text reply. A greeting by itself is ineligible. To add ten swipes, use **Adjust swipes** on the waiting or running batch and set the total to **10**.
 
-![Extra swipes menu for adding two choices to an existing reply](last-reply.png)
+[<img src="last-reply.png" width="285" alt="Extra swipes menu for adding two choices to an existing reply">](last-reply.png)
 
 The count is the number of additional choices. If the reply already has two choices, adding three gives you five. The batch uses one queue slot and shows progress such as **Swipe 2 of 3**. When it finishes, use SillyTavern’s native arrows or swipe counter. The previously selected reply stays selected.
 
@@ -118,7 +118,7 @@ Each finished choice is checkpointed in the queue. The default mode appends the 
 
 Open the circle and select **Options** at the bottom. **General** controls generation order and automatic retries. **Diagnostics** contains setup, checks, privacy and storage. These settings follow your SillyTavern account. Select **Save options** to apply changes.
 
-![Generation order and automatic retries](queue-options.png)
+[<img src="queue-options.png" width="360" alt="Generation order and automatic retries">](queue-options.png)
 
 **Generation order** applies when a job starts. An existing batch keeps its original mode.
 
@@ -150,13 +150,13 @@ You can close the browser completely after the server accepts your jobs. Keep th
 
 The server rechecks each chat, available slots and recovery deadline. Jobs that changed in another tab or can no longer be retried are skipped with a reason. Retrying preserves a manual pause or scheduled start. Use SillyTavern’s **Send** for tool requests.
 
-![Retry two refused jobs on mobile](selected.png)
+[<img src="selected.png" width="360" alt="Retry two refused jobs on mobile">](selected.png)
 
 ### Schedule
 
 Choose **Pause**, then open the arrow beside **Resume**. If a generation is in progress, it finishes before the queue pauses. Choosing **In 30 minutes**, **In 1 hour** or **Next 11 PM** sets a one-time start for the whole queue. For a specific time, choose **Custom date and time**, enter your local date and time, then select **Schedule**.
 
-![Schedule dropdown beside Resume](schedule.png)
+[<img src="schedule.png" width="383" alt="Schedule dropdown beside Resume">](schedule.png)
 
 The queue header shows the scheduled start. Use the arrow again to change it or choose **Cancel schedule and stay paused**. **Resume** clears the schedule and starts waiting jobs immediately.
 
@@ -182,14 +182,14 @@ Completed replies are saved in their original chats, including those you haven�
 
 | History on desktop | Clear history tooltip on mobile |
 | --- | --- |
-| ![Two unread replies have blue dots and the read reply has no badge](history.png) | ![The info icon explains that replies are saved and clearing history keeps chats intact](mobile-info.png) |
+| [<img src="history.png" width="383" alt="Two unread replies have blue dots and the read reply has no badge">](history.png) | [<img src="mobile-info.png" width="390" alt="The info icon explains that replies are saved and clearing history keeps chats intact">](mobile-info.png) |
 
 ### Editing and reordering
 
 - **Adjust swipes** (stacked layers) changes the total extra swipes for a waiting or running job. The original response is separate. You can request 0–9 extras for a new message or 1–10 for a swipe-only batch. The total includes finished choices and the next or current generation. Use **Stop** to keep only finished choices. The original prompt, model and default swipe count stay the same.
 - **Generate next** (⇈) moves a waiting job ahead of other work in your queue, including the remaining calls of an active batch. The in-flight generation finishes first. A paused or scheduled queue stays paused.
 
-![Adjusting a queued swipe count](adjust.png)
+[<img src="adjust.png" width="360" alt="Adjusting a queued swipe count">](adjust.png)
 
 - Use the **pencil** on a waiting message to edit it without leaving your current chat. **Save changes** or Ctrl/Cmd+Enter updates the queued text. **Cancel** keeps the original. The queue holds the message at its position while the editor is connected. Earlier messages can finish. Closing the browser without saving allows the original message to run once the hold expires, up to 90 seconds after the last renewal. A server restart also releases the hold.
 - Changes use the original model, connection and prompt context. The edited text is literal. To rebuild context, expand macros or apply new instructions or settings, cancel the item and queue a new one. If the original prompt has no clearly identifiable user turn, the editor leaves it unchanged.

@@ -6,7 +6,7 @@ Queue messages across character chats, close your browser and come back to saved
 
 [Install](#install) · [Update](#update-or-remove) · [Using the queue](#using-the-queue) · [Privacy](#where-your-chats-go) · [Requirements](#requirements) · [User guide](docs/usage.md) · [Troubleshooting](docs/usage.md#queue-diagnostics) · [Changelog](CHANGELOG.md)
 
-![Queue three chats, close the browser, browse saved replies and use the Queue arrow to request more swipes](docs/demo.gif)
+![Queue three chats, close the browser, browse saved replies and request extra swipes and retry selected jobs](docs/demo.gif)
 
 [Desktop queue](docs/queue.png) · [Mobile queue](docs/mobile.png) · [Paused queue](docs/paused.png) · [History](docs/history.png) · [Clear history tooltip](docs/mobile-info.png)
 
@@ -24,7 +24,7 @@ Queue messages across character chats, close your browser and come back to saved
 
 [See the update prompt](docs/update.png) · [Update both components](#update-or-remove) · [Troubleshoot a version mismatch](docs/usage.md#updating-the-server-plugin)
 
-Leave the guide open while the server owner updates the plugin and restarts SillyTavern. It verifies the installation automatically. In [Options → Diagnostics](docs/diagnostics.png), check that **Extension** and **Server plugin** show the same version (**1.13.0** for this build), then select **Run checks** to test the model connection.
+Leave the guide open while the server owner updates the plugin and restarts SillyTavern. It verifies the installation automatically. In [Options → Diagnostics](docs/diagnostics.png), check that **Extension** and **Server plugin** show the same version (**1.13.0** for this release), then select **Run checks** to test the model connection.
 
 **Using a LAN or Docker model?** If normal Send works but an older queue reports an unsupported connection, check both versions first. Support for private IPv4 addresses and Docker service names such as `koboldcpp` requires 1.12.0 or later on both sides. See [model connections](docs/usage.md#model-connections).
 
@@ -34,7 +34,7 @@ Open the arrow beside **Queue** on [desktop](docs/extra.png) or [mobile](docs/sw
 
 | Your message is last | The character’s reply is last |
 | --- | --- |
-| ![Queue a reply with two extra swipes](docs/last-user.png) | ![Add two swipes to four saved choices](docs/last-reply.png) |
+| [<img src="docs/last-user.png" width="285" alt="Queue a reply with two extra swipes">](docs/last-user.png) | [<img src="docs/last-reply.png" width="285" alt="Add two swipes to four saved choices">](docs/last-reply.png) |
 | **Queue reply to last message** uses your saved message once. Choose **0** for just the first reply. | **Add swipes to last reply** adds choices and keeps the current swipe selected. |
 
 Both actions leave your draft untouched. To send the draft instead, use the main **Queue** button. This browser remembers the same count for new messages and both actions.
@@ -107,7 +107,7 @@ https://github.com/nguyenDalex/sillytavern-chat-queue
 
 Choose **Install just for me** or **Install for all users**. The manager downloads both sets of files and opens **Set up Chat Queue**. Select your method under **Installation type**. The server owner completes the plugin installation. Reopen the guide from the **!** circle or **Options → Diagnostics → Setup guide**.
 
-**No Extension Manager?** Use [Manual setup](#manual-setup) with GitHub’s [latest published release](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/latest) under **Source code (zip)**. If you already have Chat Queue, see [Update or remove](#update-or-remove) to avoid duplicate copies.
+**No Extension Manager?** Use [Manual setup](#manual-setup) with GitHub’s [Source code (zip) for 1.13.0](https://github.com/nguyenDalex/sillytavern-chat-queue/archive/refs/tags/v1.13.0.zip). If you already have Chat Queue, see [Update or remove](#update-or-remove) to avoid duplicate copies.
 
 Before installing, finish any queued work, back up your chats and review the [server plugin](server/). [Server plugins](https://docs.sillytavern.app/for-contributors/server-plugins/) run with SillyTavern’s file access. Enabling them affects all plugins in the folder. [Resolve conflicts with BackgroundGen or duplicate copies](docs/usage.md#installation-conflicts).
 
@@ -129,7 +129,7 @@ Before installing, finish any queued work, back up your chats and review the [se
 3. Review the file list and configuration change in the terminal. Type **yes** to apply. Enter alone cancels. Append `--dry-run` to preview without a prompt or changes.
 4. Restart SillyTavern as usual. Leave the guide open to verify the server automatically. If your session expired, refresh and sign back in. Select your saved local **Custom Chat Completion** connection and check [Options → Diagnostics](docs/usage.md#queue-diagnostics).
 
-![Setup guide showing the default profile command and Verify setup](docs/setup.png)
+[<img src="docs/setup.png" width="478" alt="Setup guide showing the default profile command and Verify setup">](docs/setup.png)
 
 The command installs only `plugins/ChatQueue`. If server plugins are off, it saves the original configuration under `backups/config-before-chat-queue-*.yaml` and changes only `enableServerPlugins`. It leaves your chats alone. Running it again previews any updates. An identical install makes no changes. The browser cannot run this command or restart the server.
 
@@ -200,7 +200,7 @@ Choose **Manual (no terminal)**. Use a file manager on the server or your hostin
 
 The default profile is `default-user`. On a shared server, the owner should use their own trusted checkout or the matching release archive.
 
-**Using the ZIP instead?** Open the [latest published release](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/latest), select **Source code (zip)** and extract it. Open the extracted `sillytavern-chat-queue-<version>/` folder. Use the same version for both components. GitHub includes both `client/` and `server/` in this archive.
+**Using the ZIP instead?** Open [release 1.13.0](https://github.com/nguyenDalex/sillytavern-chat-queue/releases/tag/v1.13.0), select **Source code (zip)** and extract it. Open the extracted `sillytavern-chat-queue-1.13.0/` folder. Use the same version for both components. GitHub includes both `client/` and `server/` in this archive.
 
 **2. Copy the files.** Create `plugins/ChatQueue/` and copy the **contents** of `server/` into it. If Extension Manager already installed the browser extension, skip the client copy. For a standalone ZIP install, copy the **contents** of `client/` into `public/scripts/extensions/third-party/ChatQueue/` or your Docker host’s `extensions/ChatQueue/`.
 
@@ -211,7 +211,7 @@ plugins/ChatQueue/index.mjs
 public/scripts/extensions/third-party/ChatQueue/manifest.json   (standalone client)
 ```
 
-**3. Enable and restart.** Back up the active `config.yaml` (usually `config/config.yaml` on Docker). Review every plugin in `plugins/` first. Change the existing `enableServerPlugins: false` line to `enableServerPlugins: true` if needed, keep `backups.chat.checkIntegrity` enabled and save the file. Restart SillyTavern or the container from your control panel. Leave the guide open for verification or refresh and check **Options → Diagnostics**. Both versions should read **1.12.2**.
+**3. Enable and restart.** Back up the active `config.yaml` (usually `config/config.yaml` on Docker). Review every plugin in `plugins/` first. Change the existing `enableServerPlugins: false` line to `enableServerPlugins: true` if needed, keep `backups.chat.checkIntegrity` enabled and save the file. Restart SillyTavern or the container from your control panel. Leave the guide open for verification or refresh and check **Options → Diagnostics**. Both versions should read **1.13.0**.
 
 [View the manual setup guide](docs/manual-setup.png)
 

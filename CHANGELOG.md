@@ -1,11 +1,12 @@
 # Changelog
 
-## 1.13.0 (unreleased)
+## 1.13.0
 
 - Keep waiting chats on the server during connection outages. Check the model list and resume by default with the browser closed. Other connections can continue.
 - Show connection controls and a warning after two minutes without data. Support one to three optional busy retries and respect available retry delays.
 - Retry selected jobs on desktop and mobile. Separate save retries from generation, confirm uncertain requests and skip stale selections.
 - Reject malformed or contradictory replies before saving. Include counts by failure category in diagnostics without exposing chat content.
+- Refresh the documentation with high-resolution desktop and mobile screenshots.
 
 ## 1.12.2
 

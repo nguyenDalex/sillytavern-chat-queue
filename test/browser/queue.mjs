@@ -7,6 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { clientVersion } from '../../client/report.js';
 import { examples, fixture, until, extensionUrl } from './fixture.mjs';
 
+// Capture at Retina density without changing layout or touch target sizes.
+const deviceScaleFactor = process.env.CAPTURE_DIR ? 2 : 1;
+
 // Optional captures always come from this disposable profile.
 async function capture(target, name, options = {}) {
     if (!process.env.CAPTURE_DIR) return;
@@ -14,11 +17,12 @@ async function capture(target, name, options = {}) {
 }
 
 async function open(browser, url, mobile = false) {
-    const page = await browser.newPage(
-        mobile
-            ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
-            : { viewport: { width: 1200, height: 800 } }
-    );
+    const page = await browser.newPage({
+        deviceScaleFactor,
+        viewport: mobile ? { width: 390, height: 844 } : { width: 1200, height: 800 },
+        isMobile: mobile,
+        hasTouch: mobile,
+    });
     page.setDefaultTimeout(10000);
     await page.addInitScript(() => {
         Object.defineProperty(navigator, 'clipboard', {
@@ -585,7 +589,7 @@ test(
 );
 
 async function managerInstall(browser, site, scope) {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    const page = await browser.newPage({ deviceScaleFactor, viewport: { width: 1200, height: 800 } });
     page.setDefaultTimeout(12000);
     await page.goto(site.url);
     await page.locator('#loader').waitFor({ state: 'hidden' });

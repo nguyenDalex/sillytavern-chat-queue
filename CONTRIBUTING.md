@@ -44,4 +44,4 @@ ST_DIR="/path/to/clean/SillyTavern" npm run test:browser
 
 The tests install the queue in a temporary copy with fictional characters, a local mock model and a fresh profile. They cover desktop Enter, touch controls, a simulated mobile keyboard event, diagnostics and recovery. They verify saved chats after Chromium exits, native swipes, pause and history.
 
-The manager tests require Git and redirect the test server’s clone to a disposable local repository. They cover both installation scopes, configuration safeguards, clipboard fallback, a server restart and a real queued turn. Set `CAPTURE_DIR` to a scratch directory to capture the interface. Playwright is only a test dependency.
+The manager tests require Git and redirect the test server’s clone to a disposable local repository. They cover both installation scopes, configuration safeguards, clipboard fallback, a server restart and a real queued turn. Set `CAPTURE_DIR` to an existing scratch directory to capture the interface at 2× pixel density. Keep the original CSS width when embedding a capture in the guide and link the full PNG. Playwright is only a test dependency.
