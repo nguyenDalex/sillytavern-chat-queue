@@ -148,6 +148,27 @@ async function choose(page, item, count, touch = false) {
     assert.equal(await page.locator('#chat .mes').count(), 1);
 }
 
+async function checkDismissStyles(page, tip) {
+    const firstRow = page.locator('.cq-completed').first();
+    const dismiss = firstRow.getByRole('button', { name: 'Dismiss from queue' });
+    const colors = (el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color];
+    const idle = await dismiss.evaluate(colors);
+    await dismiss.hover();
+    await tip.waitFor();
+    assert.equal(await tip.textContent(), 'Dismiss from queue');
+    const hovered = await dismiss.evaluate(colors);
+    assert.notEqual(hovered[0], idle[0]);
+    assert.notEqual(hovered[1], idle[1]);
+    await capture(page.locator('#cq-menu'), 'dismiss');
+    await page.mouse.move(0, 0);
+    await firstRow.getByRole('button', { name: /^Open / }).press('Tab');
+    const focused = dismiss.and(page.locator(':focus-visible'));
+    assert.deepEqual(await focused.evaluate(colors), hovered);
+    await page.keyboard.press('Escape');
+    await tip.waitFor({ state: 'hidden' });
+    await page.locator('#cq-menu').waitFor();
+}
+
 test('queue runs across three native chats after Chromium exits', { timeout: 100000 }, async (t) => {
     let browser = await chromium.launch();
     t.after(() => browser.close());
@@ -337,6 +358,11 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     assert.equal(await tip.textContent(), 'Unread reply');
     assert.ok(await unread.evaluate((el) => !el.closest('button') && getComputedStyle(el).cursor === 'default'));
     assert.equal(await reopened.locator('.cq-unread').count(), 3);
+    // Check Tab and hover on a stable history row before opening a chat.
+    // A chat switch can refocus the composer and update the unread rows.
+    await reopened.mouse.move(0, 0);
+    await tip.waitFor({ state: 'hidden' });
+    await checkDismissStyles(reopened, tip);
     await reopened.getByRole('button', { name: /Open Piper/ }).click();
     await reopened.locator('#cq-menu').waitFor({ state: 'hidden' });
     await reopened.locator('#cq-badge').click();
@@ -346,23 +372,6 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.mouse.move(0, 0);
     await tip.waitFor({ state: 'hidden' });
     await capture(reopened.locator('#cq-menu'), 'history');
-    const firstRow = reopened.locator('.cq-completed').first();
-    const dismiss = firstRow.getByRole('button', { name: 'Dismiss from queue' });
-    const colors = () =>
-        dismiss.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
-    const idle = await colors();
-    await dismiss.hover();
-    await tip.waitFor();
-    assert.equal(await tip.textContent(), 'Dismiss from queue');
-    const hovered = await colors();
-    assert.notEqual(hovered[0], idle[0]);
-    assert.notEqual(hovered[1], idle[1]);
-    await capture(reopened.locator('#cq-menu'), 'dismiss');
-    await reopened.mouse.move(0, 0);
-    await firstRow.getByRole('button', { name: /^Open / }).press('Tab');
-    await dismiss.and(reopened.locator(':focus-visible')).waitFor();
-    assert.deepEqual(await colors(), hovered);
-    await reopened.keyboard.press('Escape');
     await reopened.locator('#cq-badge').focus();
     const phone = await open(browser, site.url, true);
     await phone.locator('#cq-badge').tap();
