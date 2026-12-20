@@ -6,7 +6,7 @@ Queue messages across character and group chats, then close your browser. The se
 
 [Install](#install) · [Update](#update-or-remove) · [User guide](docs/usage.md) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
-![Queue chats and close the browser. Choose group speakers, follow their progress, add swipes and retry selected jobs.](docs/demo.gif)
+![Queue chats and close the browser. Plan four group replies without typing, follow the speakers, add swipes and retry selected jobs.](docs/demo.gif)
 
 ## Requirements
 
@@ -47,9 +47,18 @@ The Standard and Docker Compose installers can back up the configuration and ena
 
 You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
 
-**To continue a group chat without typing**, click **Queue** for one reply. Use the arrow beside it to plan up to 10 replies and choose speakers.
+### Continue a group chat
 
-[Queue a group turn](docs/usage.md#group-chats) · [Add extra swipes](docs/usage.md#adding-swipes) · [Edit or reorder jobs](docs/usage.md#editing-and-reordering) · [Schedule a start](docs/usage.md#schedule) · [Recover from outages](docs/usage.md#queue-protection)
+If Auto Mode is on, [turn it off above the message box](docs/group-auto.png) and let the current reply finish.
+
+- **One reply** — Leave the message box empty and select **Queue**. Manual groups ask you to choose a speaker.
+- **Plan 1–10 replies** — Open the arrow beside **Queue**, with or without a draft. Choose a count, then accept the suggested order or tap speakers in order. Review the preview and confirm.
+
+The order applies to this job only. With four replies and two speakers, Rowan and Piper each take two turns.
+
+[Group options](docs/group-options.png) · [Progress in the queue](docs/group-progress.png)
+
+[Group chat guide](docs/usage.md#group-chats) · [Add extra swipes](docs/usage.md#adding-swipes) · [Edit or reorder jobs](docs/usage.md#editing-and-reordering) · [Schedule a start](docs/usage.md#schedule) · [Recover from outages](docs/usage.md#queue-protection)
 
 ## Update or remove
 

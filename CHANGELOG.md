@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.14.1 (unreleased)
+## 1.14.1
 
 - Click **Queue** in an empty group composer to continue from the last saved message. Only character replies are added.
 - Open the arrow beside **Queue** to plan 1–10 replies with or without a draft. Pick a speaker order for this job or use the suggested order.

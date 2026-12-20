@@ -411,7 +411,8 @@ dialog.cq-review,
     background-color: transparent;
     text-align: center;
 }
-:is(.cq-panel, .cq-review) .cq-control[data-variant='primary'] {
+:is(.cq-panel, .cq-review) .cq-control[data-variant='primary'],
+.cq-group-options .cq-control[aria-pressed='true'] {
     color: #122822;
     background-color: var(--cq-accent);
     border-color: transparent;
@@ -444,7 +445,8 @@ dialog.cq-review,
     background-color: color-mix(in srgb, var(--cq-text) 12%, transparent);
     border-color: var(--cq-accent);
 }
-:is(.cq-panel, .cq-review) .cq-control[data-variant='primary']:hover:not(:disabled) {
+:is(.cq-panel, .cq-review) .cq-control[data-variant='primary']:hover:not(:disabled),
+.cq-group-options .cq-control[aria-pressed='true']:hover:not(:disabled) {
     background-color: #9fe6d5;
     border-color: transparent;
 }
@@ -838,11 +840,6 @@ dialog.cq-editor {
     max-width: 100%;
     overflow-wrap: anywhere;
     white-space: normal;
-}
-.cq-group-options .cq-control[aria-pressed='true'] {
-    background: var(--cq-accent);
-    border-color: transparent;
-    color: #122822;
 }
 .cq-group-options .cq-rank:not(:empty) {
     min-width: 20px;

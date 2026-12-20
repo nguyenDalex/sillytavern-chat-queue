@@ -19,7 +19,7 @@ You can queue one job per chat, including separate chats with the same character
 
 ### Group chats
 
-Update both components to 1.14.1 or later. If native **Auto Mode** is on, use the shortcut above the message box to switch it off. Let any current generation finish.
+Update both components to 1.14.1 or later. If native **Auto Mode** is on, use the [shortcut above the message box](group-auto.png) to switch it off. Let any current generation finish.
 
 | Action | Result |
 | --- | --- |
@@ -37,7 +37,7 @@ One job uses one queue slot. Once it shows **Queued** or **Generating**, you can
 
 Cancel and queue again to change a pending plan. Editing a queued message and generating extra swipes are available in one-to-one chats only.
 
-[Group progress](group.png) · [Manual speaker selection on mobile](group-manual.png)
+[Four-reply queue](group-progress.png) · [Group and character jobs](group.png) · [Manual speaker selection on mobile](group-manual.png)
 
 ### Adding swipes
 
