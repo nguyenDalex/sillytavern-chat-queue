@@ -134,7 +134,16 @@ export async function parseReply(response, stream, progress) {
         const choice = obj.choices?.[0];
         if (!choice) return;
         const part = choice.delta ?? choice.message;
-        if (part?.tool_calls || part?.function_call) fail('Tool calls require a foreground chat.');
+        // KoboldCpp includes tool_calls: [] on ordinary text replies.
+        const calls = part?.tool_calls;
+        if (
+            (calls != null && (!Array.isArray(calls) || calls.length > 0)) ||
+            part?.function_call != null ||
+            choice.finish_reason === 'tool_calls' ||
+            choice.finish_reason === 'function_call'
+        ) {
+            fail('The model requested a tool. Use SillyTavern’s Send button to handle tools in the open chat.');
+        }
         if (typeof part?.content === 'string') reply += part.content;
         const thoughts = part?.reasoning_content ?? part?.reasoning;
         if (typeof thoughts === 'string') reasoning += thoughts;

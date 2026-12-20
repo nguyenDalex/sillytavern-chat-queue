@@ -137,7 +137,17 @@ export async function fixture(
         await gate.promise;
         res.end(
             JSON.stringify({
-                choices: [{ message: { role: 'assistant', content: answers[i] }, finish_reason: 'stop' }],
+                choices: [
+                    {
+                        // Exercise KoboldCpp’s empty tool list on the first generation.
+                        message: {
+                            role: 'assistant',
+                            content: answers[i],
+                            ...(i === 0 ? { tool_calls: [] } : {}),
+                        },
+                        finish_reason: 'stop',
+                    },
+                ],
             })
         );
     });

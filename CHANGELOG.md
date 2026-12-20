@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Accept ordinary KoboldCpp replies containing an empty `tool_calls` list. When a model actually requests a tool, the queue directs you to SillyTavern’s Send button.
+
 ## 1.12.1
 
 - Show both installed versions in the queue when they differ. Point users to the older component and skip model checks until the versions match.

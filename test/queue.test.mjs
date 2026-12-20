@@ -307,6 +307,51 @@ test('handles split UTF-8 streaming chunks and refuses a disconnected partial re
     );
 });
 
+test('KoboldCpp empty tool lists allow ordinary replies and streamed text', async () => {
+    const message = { role: 'assistant', content: 'Hello', tool_calls: [], function_call: null };
+    const json = JSON.stringify({ choices: [{ message, finish_reason: 'stop' }] });
+    const events = [
+        { delta: { role: 'assistant', tool_calls: [] } },
+        { delta: { content: 'Hel', tool_calls: null } },
+        { delta: { content: 'lo', tool_calls: [] }, finish_reason: 'stop' },
+    ].map((choice) => 'data: ' + JSON.stringify({ choices: [choice] }) + '\n\n');
+    for (const [body, stream] of [
+        [json, false],
+        [events.join('') + 'data: [DONE]\n\n', true],
+    ]) {
+        const parsed = await parseReply(new Response(body), stream, () => {});
+        assert.deepEqual(parsed, { reply: 'Hello', reasoning: '', finish: 'stop' });
+    }
+});
+
+test('tool requests and fragments reject even partial text, without exposing tool arguments', async () => {
+    for (const extra of [
+        { tool_calls: [{ function: { name: 'example', arguments: 'private' } }] },
+        { tool_calls: [{ index: 0 }] },
+        { tool_calls: {} },
+        { function_call: { name: 'example' }, tool_calls: [] },
+        { finish_reason: 'tool_calls', tool_calls: [] },
+        { finish_reason: 'function_call' },
+    ]) {
+        const { finish_reason = 'stop', ...fields } = extra;
+        for (const stream of [false, true]) {
+            const part = stream ? 'delta' : 'message';
+            const json = JSON.stringify({
+                choices: [{ [part]: { content: 'partial', ...fields }, finish_reason }],
+            });
+            const body = stream ? 'data: ' + json + '\n\ndata: [DONE]\n' : json;
+            await assert.rejects(
+                parseReply(new Response(body), stream, () => {}),
+                (error) => {
+                    assert.match(error.message, /Use SillyTavern’s Send button/);
+                    assert.doesNotMatch(error.message, /private/);
+                    return true;
+                }
+            );
+        }
+    }
+});
+
 test('connection and header changes cannot redirect a captured local request', () => {
     const url = 'http://host.docker.internal:8080/v1';
     const data = {
