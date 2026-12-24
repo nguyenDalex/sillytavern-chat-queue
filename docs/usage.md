@@ -24,10 +24,22 @@ Open the queue and select **Options → Display → [Queue indicator position](i
 | **Automatic** (default) | Keep the numbered circle in the top toolbar. Float it over the chat when the toolbar is hidden or the circle would be clipped. |
 | **Top toolbar** | Hide and reveal the circle with the theme’s toolbar. If the circle falls outside a visible toolbar, it floats instead. |
 | **Chat Top Info Bar** | Place the circle beside the chat title in the optional [Chat Top Bar extension](https://github.com/SillyTavern/Extension-TopInfoBar). If the bar is unavailable, the indicator follows Automatic until the bar returns. |
-| **Floating badge** | Drag the circle or focus it and use the arrow keys. Choose **Reset floating position** to restore the starting location. |
-| **Above message box** | Show the count, queue status and available time estimate above the native editor. Tap the strip to open the queue. |
+| [**Floating badge**](floating.png) | Drag the circle or focus it and use the arrow keys. Choose **Reset floating position** to restore the starting location. |
+| [**Above message box**](above-message.png) | Show the count, queue status and available time estimate above the native editor. Tap the strip to open the queue. |
 
-The menu opens where it fits, including beside a vertical toolbar. If you cannot reach the indicator, type `/chatqueue` and use **Send**. This opens the list without generating a reply. Themes that replace SillyTavern’s editor can hide the native **Queue** and swipe buttons.
+The [queue menu](floating-open.png) opens above, below or beside the indicator, depending on the space available. Themes that replace SillyTavern’s editor can hide the **Queue** and swipe buttons.
+
+## Slash commands
+
+Type `/chatqueue` and select **Send** to open the list without generating a reply. This also works when the circle is out of reach.
+
+SillyTavern runs slash commands in the open browser. **Queue** leaves commands in the message box. If a script prepares a plain-text draft, you can queue the draft once the script finishes.
+
+1. In an empty message box, enter `/pass What can we see tonight? | /setinput` and select **Send**.
+2. Review the draft, `What can we see tonight?`, and select **Queue**.
+3. Once you see **Queued** or **Generating**, you can close the browser.
+
+Keep the chat open for [STscript](https://docs.sillytavern.app/usage/st-script/) commands that wait for a reply, such as `/gen`, and for [model tool calls](#compatibility).
 
 ## Message controls
 

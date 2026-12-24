@@ -591,6 +591,43 @@ test(
     }
 );
 
+test('Queue accepts STscript drafts and leaves slash commands to Send', { timeout: 60000 }, async (t) => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const site = await fixture(t, browser);
+    const page = await open(browser, site.url, true);
+    const chat = examples[0];
+    await select(page, chat);
+    const input = page.locator('#send_textarea');
+    const queue = page.locator('#cq-add');
+    const question = chat[3];
+    const script = `/pass ${question} | /setinput`;
+    await input.fill(script);
+    await queue.tap();
+    await page.locator('.toast-message')
+        .filter({ hasText: 'Send commands with the normal Send button.' })
+        .waitFor();
+    assert.equal(await input.inputValue(), script);
+    assert.equal(site.calls.length, 0);
+
+    await page.locator('#send_but').tap();
+    await until(async () => (await input.inputValue()).trim() === question, 'STscript to prepare the draft');
+    assert.equal(site.calls.length, 0);
+    await queue.tap();
+    await page.locator('.cq-strip:visible').filter({ hasText: /Queued|Generating/ }).waitFor();
+    await until(() => site.calls.length === 1, 'one queued request');
+    await browser.close();
+
+    const prompt = JSON.stringify(site.calls[0].messages);
+    assert.ok(prompt.includes(question));
+    assert.doesNotMatch(prompt, /\/setinput|\/pass /);
+    site.release();
+    await until(() => site.rows(chat).length === 4, 'draft and reply saved after browser exit');
+    assert.equal(site.rows(chat)[2].mes, question);
+    assert.match(site.rows(chat)[3].mes, /Saturn/);
+    assert.equal(site.calls.length, 1);
+});
+
 test('Moonlit Echoes keeps the toolbar and mobile chat controls reachable', { timeout: 60000 }, async (t) => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
@@ -1468,7 +1505,7 @@ test(
         const bulk = page.locator('.cq-bulk');
         await tap('Select retryable');
         assert.equal(await bulk.getByRole('checkbox', { checked: true }).count(), 2);
-        await capture(bulk, 'selected');
+        await capture(bulk, 'selected', { animations: 'disabled' });
         await page.setViewportSize({ width: 320, height: 580 });
         assert.ok(await bulk.evaluate((el) => el.scrollWidth <= el.clientWidth));
         await tap('Retry generation (2)');

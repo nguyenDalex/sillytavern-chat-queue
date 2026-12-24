@@ -6,14 +6,14 @@ Queue messages across character and group chats, then close your browser. The se
 
 [Install](#install) · [Update](#update-or-remove) · [User guide](docs/usage.md) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
-![Queue chats and close the browser. Plan four group replies without typing, follow the speakers, add swipes and retry selected jobs.](docs/demo.gif)
+![Queue chats and close the browser, move the queue indicator, plan group replies, add swipes and retry failed jobs.](docs/demo.gif)
 
 ## Requirements
 
 - **SillyTavern 1.19.x** with one server process, local HTTP access on `127.0.0.1` and chat integrity checks enabled.
 - **Node.js** 22.13 or later in the 22.x series, 24.x or 26.x. Docker users can use the container’s runtime.
 - **Chat Completion → Custom (OpenAI-compatible)** with a saved [local, LAN or Docker model connection](docs/usage.md#model-connections). Use a trusted network. HTTP sends prompts and API keys without encryption.
-- **Saved text chats.** Use SillyTavern’s **Send** button for attachments, commands and tools. See [compatibility](docs/usage.md#compatibility).
+- **Saved text chats.** Use SillyTavern’s **Send** button for [slash commands](docs/usage.md#slash-commands), attachments and [tools](docs/usage.md#compatibility).
 
 ## Install
 
@@ -45,7 +45,9 @@ The Standard and Docker Compose installers can back up the configuration and ena
 2. Wait for **Queued** or **Generating** above the message box. You can now queue another chat or close the browser.
 3. Open the **numbered circle** to check progress. Select a row to open its chat. A blue dot marks an unread reply.
 
-To move the circle, open [Options → Display](docs/usage.md#queue-indicator). If your theme hides it, use `/chatqueue`.
+By default, the circle floats over the chat if the toolbar is hidden or too narrow. Use [Options → Display](docs/usage.md#queue-indicator) to move it or [show progress above the message box](docs/above-message.png).
+
+Use **Send** to run [slash commands](docs/usage.md#slash-commands). `/chatqueue` opens the list. If a script prepares a plain-text draft, you can queue that draft.
 
 You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
 
