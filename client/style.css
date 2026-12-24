@@ -21,12 +21,6 @@ dialog.cq-review,
     font: inherit;
     text-shadow: none;
 }
-.cq-slot {
-    display: grid;
-    place-items: center;
-    width: 100%;
-    min-width: 32px;
-}
 .cq-split[hidden],
 .cq-split .cq-extra[hidden],
 #cq-options[hidden],
@@ -56,6 +50,7 @@ dialog.cq-review,
 }
 #cq-badge {
     position: relative;
+    flex-shrink: 0;
     display: grid;
     place-items: center;
     width: clamp(27px, calc(var(--topBarBlockSize) - 9px), 34px);
@@ -965,8 +960,55 @@ dialog.cq-editor {
         width: 25px;
         font-size: 13px;
     }
-    #send_form:has(#cq-add:not([hidden])) #send_textarea {
-        min-width: 0;
+}
+@media (max-width: 1000px) {
+    /* Keep the split button and Send together. In non-compact mode
+       SillyTavern normally gives Send a wrapping, one-icon column. */
+    #nonQRFormItems:has(.cq-split:not([hidden])) {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+
+        > #rightSendForm {
+            width: auto;
+            flex-wrap: nowrap;
+            align-items: center;
+        }
+        > #send_textarea {
+            min-width: min(6rem, 100%);
+        }
+    }
+
+    /* Moonlit Echoes injects this stylesheet only while enabled. */
+    head:has(> #MoonlitEchosTheme-style) + body {
+        #top-settings-holder:has(> .cq-slot) {
+            /* The character icon can overflow its fixed-size wrapper. */
+            > #rightNavHolder > .drawer-toggle {
+                width: auto;
+                height: auto;
+            }
+            > .drawer > .drawer-toggle > .drawer-icon {
+                font-size: min(calc(var(--mainFontSize) * 1.5), 6vw);
+            }
+        }
+
+        /* The mobile grid puts the text box above the controls. Give
+           Input History its own space so it cannot float over Queue. */
+        #nonQRFormItems:has(.cq-split:not([hidden])) {
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            grid-template-areas: "textarea textarea textarea" "left history right";
+
+            > #leftSendForm {
+                width: auto;
+                flex-wrap: wrap;
+                padding-left: 0;
+            }
+            > .stih--buttons {
+                position: static;
+                grid-area: history;
+                align-self: center;
+                margin-inline: 0 6px;
+            }
+        }
     }
 }
 #cq-menu:has(.cq-update:not([hidden])) {

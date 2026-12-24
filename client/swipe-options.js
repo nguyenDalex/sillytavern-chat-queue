@@ -56,13 +56,22 @@ export function createQueueButton({ submit, addSwipes }, field) {
         const left = viewport?.offsetLeft ?? 0;
         const right = left + (viewport?.width ?? window.innerWidth);
         const bottom = top + (viewport?.height ?? window.innerHeight);
-        const above = rect.top - top - 16;
+        // On stacked layouts, clear the status strip and draft when space allows.
+        const draft = field.getBoundingClientRect();
+        let anchor = rect.top;
+        if (draft.bottom <= rect.top) {
+            const formTop = field.closest('#send_form')?.getBoundingClientRect().top ?? draft.top;
+            const needed = top + menu.scrollHeight + 18;
+            if (formTop >= needed) anchor = formTop;
+            else if (draft.top >= needed) anchor = draft.top;
+        }
+        const above = anchor - top - 16;
         const below = bottom - rect.bottom - 16;
         const up = above >= below || above >= menu.scrollHeight + 2;
         menu.style.maxWidth = Math.max(0, right - left - 16) + 'px';
         menu.style.maxHeight = Math.max(0, up ? above : below) + 'px';
         menu.style.left = Math.max(left + 8, Math.min(rect.right, right - 8) - menu.offsetWidth) + 'px';
-        menu.style.top = (up ? rect.top - menu.offsetHeight - 8 : rect.bottom + 8) + 'px';
+        menu.style.top = (up ? anchor - menu.offsetHeight - 8 : rect.bottom + 8) + 'px';
     }
     function close() {
         saved.reset();

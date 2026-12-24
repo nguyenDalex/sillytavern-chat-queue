@@ -84,7 +84,8 @@ export function createPanel(handlers) {
     const unreadDot = el('span', 'cq-unread-dot');
     unreadDot.hidden = true;
     badge.append(unreadDot);
-    const slot = el('div', 'cq-slot');
+    // Let the active theme size our slot like its other toolbar items.
+    const slot = el('div', 'drawer cq-slot');
     slot.append(badge);
     document.getElementById('top-settings-holder').append(slot);
     const queueButton = createQueueButton(handlers, composer());

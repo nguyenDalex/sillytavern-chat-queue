@@ -481,6 +481,86 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.getByText(/Install both components/).waitFor();
 });
 
+test('Moonlit Echoes keeps the toolbar and mobile chat controls reachable', { timeout: 60000 }, async (t) => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const site = await fixture(t, browser);
+    const page = await open(browser, site.url, true);
+    await select(page, examples[0]);
+
+    // Reproduce the theme's content-sized toolbar and two-row mobile grid
+    // without installing third-party extensions or fetching remote styles.
+    await page.evaluate(() => {
+        const style = document.createElement('style');
+        style.id = 'MoonlitEchosTheme-style';
+        style.textContent = `
+            #top-settings-holder { width: auto; position: relative }
+            .drawer-icon { transition: none !important }
+            .drawer { width: auto; padding-inline: 5px }
+            .drawer-icon.fa-fw { width: auto !important }
+            #rightNavHolder > .drawer-toggle { width: 22px }
+            @media (max-width: 1000px) {
+                #send_form { padding-inline: 15px }
+                #nonQRFormItems {
+                    display: grid;
+                    grid-template: 'textarea textarea' auto 'left right' auto / 1fr 1fr;
+                    gap: 0;
+                }
+                #send_textarea { grid-area: textarea; width: 100% }
+                #leftSendForm { grid-area: left }
+                #rightSendForm { grid-area: right; justify-content: flex-end }
+                .stih--buttons { position: absolute; bottom: 3px; right: 50px; width: 86px; height: 32px }
+            }`;
+        document.head.append(style);
+        const history = document.createElement('div');
+        history.className = 'stih--buttons';
+        document.querySelector('#send_textarea').after(history);
+    });
+    await page.evaluate(() => document.fonts.ready);
+    await page.setViewportSize({ width: 2000, height: 900 });
+    const last = await page.locator('#rightNavDrawerIcon').boundingBox();
+    const badge = await page.locator('#cq-badge').boundingBox();
+    assert.ok(badge.x > last.x && badge.x - last.x < 100, 'badge stays next to Character Management');
+
+    for (const width of [412, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const compact of [false, true]) {
+            await page.locator('#send_form').evaluate((form, on) => form.classList.toggle('compact', on), compact);
+            const problems = await page.evaluate(() => {
+                const failures = [];
+                const controls = document.querySelectorAll(
+                    '#top-settings-holder > .drawer > .drawer-toggle, #cq-badge, #cq-add, .cq-arrow, #send_but, .stih--buttons'
+                );
+                for (const el of controls) {
+                    const r = el.getBoundingClientRect();
+                    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                    if (!el.contains(hit) || r.left < 0 || r.right > innerWidth)
+                        failures.push(el.id || el.className);
+                }
+                const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+                const queue = rect('.cq-split');
+                const send = rect('#send_but');
+                if (rect('.stih--buttons').right > queue.left) failures.push('history overlaps queue');
+                if (send.left < queue.right || send.top >= queue.bottom) failures.push('send wrapped');
+                return failures;
+            });
+            assert.deepEqual(problems, [], 'width ' + width + ', compact ' + compact);
+        }
+    }
+    await page.locator('#cq-badge').tap();
+    await page.getByRole('button', { name: 'Close queue' }).tap();
+    await page.locator('#send_textarea').fill('Keep this draft visible');
+    await page.locator('.cq-arrow').tap();
+    const picker = await page.locator('#cq-options').boundingBox();
+    const draft = await page.locator('#send_textarea').boundingBox();
+    assert.ok(picker.y + picker.height <= draft.y, 'swipe picker clears the draft');
+    await page.getByRole('button', { name: '9 extra swipes', exact: true }).tap();
+    assert.equal(await page.locator('.cq-extra').textContent(), '+9');
+    await page.locator('#send_but').tap({ trial: true });
+    await page.locator('#cq-add').tap({ trial: true });
+    assert.equal(site.calls.length, 0);
+});
+
 test('integrity disabled leaves only diagnostics available', { timeout: 60000 }, async (t) => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
