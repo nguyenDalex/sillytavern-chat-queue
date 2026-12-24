@@ -4,9 +4,9 @@ Queue messages across character and group chats, then close your browser. The se
 
 **Keep the host awake and leave SillyTavern and the model server running.** If you restart SillyTavern, reopen it once to reconnect the queue.
 
-[Install](#install) · [Update](#update-or-remove) · [User guide](docs/usage.md) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
+[Install](#install) · [Slash commands](#slash-commands) · [Update](#update-or-remove) · [User guide](docs/usage.md) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
-![Queue chats and close the browser, move the queue indicator, plan group replies, add swipes and retry failed jobs.](docs/demo.gif)
+![Queue chats and close the browser, use a slash command to get three choices, plan group replies, move the queue indicator and retry failed jobs.](docs/demo.gif)
 
 ## Requirements
 
@@ -47,9 +47,23 @@ The Standard and Docker Compose installers can back up the configuration and ena
 
 By default, the circle floats over the chat if the toolbar is hidden or too narrow. Use [Options → Display](docs/usage.md#queue-indicator) to move it or [show progress above the message box](docs/above-message.png).
 
-Use **Send** to run [queue commands](docs/usage.md#slash-commands). Try `/chatqueue-send swipes=2 What can we see tonight?` for a reply and two extra swipes. Use `/chatqueue` to open the list.
-
 You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
+
+### Slash commands
+
+In a character chat, paste this command and press SillyTavern’s **Send** button.
+
+```text
+/chatqueue-send swipes=2 What can we see tonight?
+```
+
+You’ll get [one reply and two extra swipes](docs/command-result.png). SillyTavern runs the command in your browser. Once you see **Queued** or **Generating**, you can close every tab.
+
+Type `/chatqueue` to see the suggestions. Send it to open the list. Use `/chatqueue-status` to check progress.
+
+![SillyTavern autocomplete showing all seven Chat Queue commands above the message box.](docs/commands.png)
+
+[Command reference](docs/usage.md#slash-commands) · [Quick Replies and STscript](docs/usage.md#quick-replies-and-stscript)
 
 ### Continue a group chat
 

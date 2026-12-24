@@ -31,20 +31,26 @@ The [queue menu](floating-open.png) opens above, below or beside the indicator, 
 
 ## Slash commands
 
-Run commands with SillyTavern’s **Send** button or a Quick Reply. **Queue** leaves slash commands in the message box. Wait for **Queued** or **Generating** before closing the browser. The server finishes the accepted job even if every tab closes.
+Type `/chatqueue` to see [command suggestions](commands.png). Run a command with SillyTavern’s **Send** button (the paper plane) or a Quick Reply. **Queue** leaves slash commands in the message box. Once you see **Queued** or **Generating**, you can close every tab.
 
 | Command | Result |
 | --- | --- |
 | `/chatqueue` | Open the queue, even if your theme hides the circle. |
 | `/chatqueue-send What can we see tonight?` | Queue a message in the current character or group chat. |
-| `/chatqueue-send swipes=2 Look up.` | Queue one reply and two extra swipes in a character chat. |
+| `/chatqueue-send swipes=2 What can we see tonight?` | Queue one reply and two extra swipes in a character chat. |
 | `/chatqueue-reply` | Answer the last saved user message once, or continue a group without adding a user message. |
 | `/chatqueue-swipes 3` | Add three swipes to the last saved character reply. Accepts 1–10. |
 | `/chatqueue-pause` | Pause after the current generation. You can keep adding jobs. A scheduled start stays in place. |
 | `/chatqueue-resume` | Resume now and clear any scheduled start. |
-| `/chatqueue-status` | Show progress and return JSON with `paused`, `waiting`, `active`, `needsReview` and `unread`. |
+| `/chatqueue-status` | [Show progress](command-status.png) and return JSON with `paused`, `waiting`, `active`, `needsReview` and `unread`. |
 
 In character chats, `/chatqueue-send` and `/chatqueue-reply` accept `swipes=0` through `swipes=9`. Both default to zero extra swipes and leave the picker unchanged. Groups use their normal [speaker rules](#group-chats). Complete any speaker or Auto Mode prompt before closing the browser.
+
+| [Send a command](command-send.png) | [Browse the saved choices](command-result.png) |
+| --- | --- |
+| ![The mobile message box contains /chatqueue-send with swipes=2.](command-send.png) | ![The original chat shows the question and the first of three saved swipes.](command-result.png) |
+
+To add two more choices to this reply, send `/chatqueue-swipes 2`. The counter changes from **1/3** to [**1/5**](command-more.png). The selected swipe stays the same.
 
 ### Quick Replies and STscript
 
