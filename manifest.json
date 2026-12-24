@@ -6,7 +6,7 @@
     "js": "client/index.js",
     "css": "client/style.css",
     "author": "nguyenDalex",
-    "version": "1.14.1",
+    "version": "1.14.2",
     "minimum_client_version": "1.19.0",
     "auto_update": false,
     "homePage": "https://github.com/nguyenDalex/sillytavern-chat-queue",

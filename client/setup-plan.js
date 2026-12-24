@@ -1,4 +1,4 @@
-import { clientVersion, checks, versionGap } from './report.js';
+import { compatiblePlugin, checks, versionGap } from './report.js';
 
 export const repository = 'sillytavern-chat-queue';
 
@@ -28,7 +28,7 @@ export function setupResult(health) {
         };
     const gap = versionGap(health.pluginVersion);
     if (gap) return { install: gap.target === 'server', message: gap.hint };
-    if (health.pluginVersion !== clientVersion)
+    if (!compatiblePlugin(health.pluginVersion))
         return { message: 'Could not verify the server plugin version. Check Options → Diagnostics.' };
     // Setup checks the worker without sending model addresses or generating a prompt.
     const issue = checks({ ...health, model: undefined }).find((row) => row.hint);

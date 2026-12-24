@@ -2,7 +2,7 @@ import { conflictWarnings } from './conflicts.js';
 import { actionButton, el, icon } from './dom.js';
 import { readHealth } from './health.js';
 import { context, supportsQueue } from './integration.js';
-import { checks, clientVersion, reportText, versionGap } from './report.js';
+import { checks, compatiblePlugin, reportText, versionGap } from './report.js';
 import { showSetup } from './setup.js';
 import { createStorage } from './storage.js';
 
@@ -10,7 +10,7 @@ async function inspect() {
     const c = context();
     const { custom_url, custom_model } = c.chatCompletionSettings;
     let health = await readHealth({ diagnostics: true });
-    if (health?.pluginVersion === clientVersion && supportsQueue(c))
+    if (compatiblePlugin(health?.pluginVersion) && supportsQueue(c))
         health = await readHealth({ diagnostics: true, custom: true, url: custom_url, model: custom_model });
     const warnings = await conflictWarnings(health);
     if (health)
@@ -18,7 +18,7 @@ async function inspect() {
             rows: checks(health),
             gap: versionGap(health.pluginVersion),
             warnings,
-            matches: health.pluginVersion === clientVersion,
+            matches: compatiblePlugin(health.pluginVersion),
             available: health.database,
         };
     const info = await fetch('/version', { signal: AbortSignal.timeout(4000) })

@@ -1,9 +1,15 @@
-export const clientVersion = '1.14.1';
+export const clientVersion = '1.14.2';
 const version = (value) => (typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(value) ? value : null);
+// 1.14.2 changed the browser UI only. Keep this exception specific to
+// this release pair so future server updates still prompt for installation.
+export function compatiblePlugin(value) {
+    return value === clientVersion || (clientVersion === '1.14.2' && value === '1.14.1');
+}
+
 // Compare numeric release components, including transitions like 1.9 → 1.10.
 export function versionGap(value) {
     const plugin = version(value);
-    if (!plugin || plugin === clientVersion) return null;
+    if (!plugin || compatiblePlugin(plugin)) return null;
     const server = plugin.split('.').map(Number);
     const client = clientVersion.split('.').map(Number);
     const index = client.findIndex((part, i) => part !== server[i]);

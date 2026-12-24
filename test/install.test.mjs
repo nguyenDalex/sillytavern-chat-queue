@@ -101,6 +101,8 @@ test('setup checks version and worker readiness independently of model selection
     assert.match(newer.message, /Manage extensions/);
     assert.ok(!setupResult({ ...ready, pluginVersion: 'invalid' }).ready);
     assert.ok(setupResult(ready).ready);
+    assert.ok(setupResult({ ...ready, pluginVersion: '1.14.1' }).ready);
+    assert.equal(setupResult({ ...ready, pluginVersion: '1.14.0' }).install, true);
     assert.ok(setupResult({ ...ready, worker: 'paused' }).ready);
     for (const failure of [
         { version: '1.20.0' },

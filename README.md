@@ -66,7 +66,9 @@ Finish pending jobs and back up your chats. **Manage extensions** updates only t
 
 1. Update the extension and refresh SillyTavern.
 2. If the queue shows a version mismatch, select **View update instructions**. Update the server plugin and restart SillyTavern.
-3. Confirm that both versions match in **Options → Diagnostics**.
+3. Check **Options → Diagnostics** for any remaining update warnings.
+
+**Moonlit Echoes fix** — If your server plugin is 1.14.1, update just the browser extension to 1.14.2 and refresh. No custom CSS or server restart is needed.
 
 [Update by installation method](docs/install.md#update-or-remove) · [Uninstall or roll back](docs/install.md#uninstall-or-roll-back)
 

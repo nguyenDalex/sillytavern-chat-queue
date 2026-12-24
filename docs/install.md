@@ -157,15 +157,17 @@ With Node.js on the host, open the extracted folder containing `install.mjs`. Ru
 
 ## Verify the installation
 
-Open **Options → Diagnostics** and select **Run checks**. Confirm that both versions match and the worker is ready or paused. If the worker is unreachable, check the [diagnostic messages](usage.md#queue-diagnostics). Then [queue a test message](../README.md#try-it).
+Open **Options → Diagnostics** and select **Run checks**. Confirm that the worker is ready or paused and there are no version warnings. If the worker is unreachable, check the [diagnostic messages](usage.md#queue-diagnostics). Then [queue a test message](../README.md#try-it).
 
 ## Update or remove
 
 Finish pending jobs and back up your chats. **Upgrading from before 1.9.0?** Copy any cancelled drafts first. Startup removes cancelled text and old previews for all accounts. Recovery items without deadlines get 24 hours. Rollback cannot restore deleted text.
 
 1. Update the browser extension in **Manage extensions** and refresh. For manual copies, download the matching source ZIP.
-2. If the server is older, select **View update instructions**. Use your original method below.
-3. Restart SillyTavern and [verify both versions](#verify-the-installation).
+2. If the queue asks for a server update, select **View update instructions**. Use your original method below and restart SillyTavern after updating the plugin.
+3. [Verify the installation](#verify-the-installation).
+
+For the Moonlit Echoes fix, browser extension 1.14.2 works with server plugin 1.14.1. You can leave the plugin running and refresh the page after updating the extension.
 
 ### Update by installation method
 

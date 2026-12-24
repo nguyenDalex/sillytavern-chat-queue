@@ -1,5 +1,5 @@
 import { request } from './integration.js';
-import { clientVersion, versionGap } from './report.js';
+import { compatiblePlugin, versionGap } from './report.js';
 
 export const versionChanges = new EventTarget();
 let latest = 0;
@@ -11,7 +11,7 @@ export async function readHealth(body = {}) {
     const health = await request('health', body).catch(() => null);
     const version = health?.pluginVersion;
     const gap = versionGap(version);
-    if (id === latest && (gap || version === clientVersion))
+    if (id === latest && (gap || compatiblePlugin(version)))
         versionChanges.dispatchEvent(new CustomEvent('change', { detail: gap }));
     return health;
 }

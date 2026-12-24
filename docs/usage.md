@@ -138,7 +138,7 @@ Select the model, connect and let SillyTavern save the settings. Choose **Option
 
 ## Updating the server plugin
 
-The queue compares installed versions locally on load and when you open the menu. It does not check GitHub for new releases. If you see a [version warning](update.png), [update both components](install.md#update-or-remove) and restart. LAN and Docker service names require 1.12.0 or later on both sides.
+The queue compares installed versions locally on load and when you open the menu. It does not check GitHub for new releases. Browser extension 1.14.2 accepts server plugin 1.14.1. If you see a [version warning](update.png), [update the indicated component](install.md#update-or-remove). LAN and Docker service names require 1.12.0 or later on both sides.
 
 ## Queue diagnostics
 
@@ -148,7 +148,7 @@ Open **Options → Diagnostics**. Checks run when the tab opens. Choose **Run ch
 | --- | --- |
 | Server plugin unreachable | Confirm the plugin is installed and `enableServerPlugins: true`. Restart SillyTavern, refresh and sign in again. |
 | Chat integrity disabled | Enable `backups.chat.checkIntegrity` and restart. Background saves require it. |
-| Selected model unchecked | Resolve any version mismatch before testing the model. |
+| Selected model unchecked | Resolve any version warning before testing the model. |
 | Invalid URL | Use HTTP and a supported host. Public IPs, IPv6, dotted service domains, embedded credentials, queries and fragments are unsupported. |
 | Name unavailable or blocked address | Check the Docker network, service name and container port. All addresses must fall within `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`. |
 | Proxy enabled or redirect blocked | Use a direct connection to the final private base URL. |

@@ -55,12 +55,16 @@ test('diagnostics give specific guidance for incompatible versions, integrity an
 });
 
 test('version gaps take priority over misleading model errors in both directions', () => {
-    for (const old of ['1.9.0', '1.10.3']) {
+    for (const old of ['1.9.0', '1.10.3', '1.14.0']) {
         assert.equal(versionGap(old).target, 'server');
         const rows = checks({ pluginVersion: old, model: 'unsupported' });
         assert.match(reportText(rows), /Selected model: Unchecked/);
         assert.ok(!rows.some((row) => row.hint?.includes('Choose Chat Completion')));
     }
+    assert.equal(versionGap('1.14.1'), null);
+    const compatible = reportText(checks({ pluginVersion: '1.14.1', model: 'available' }));
+    assert.match(compatible, /Server plugin: 1\.14\.1/);
+    assert.match(compatible, /Selected model: Listed/);
     assert.equal(versionGap('99.0.0').target, 'client');
     assert.equal(versionGap('1.10.3 private'), null);
     assert.equal(versionGap(clientVersion), null);

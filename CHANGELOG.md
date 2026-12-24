@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.14.2
 
 - Keep the queue badge alongside the toolbar icons in Moonlit Echoes. On mobile, keep Queue and Send together and leave room for Input History.
 - Keep the swipe picker above the draft in stacked layouts when space allows.
+- Update just the browser extension if you already have server plugin 1.14.1.
 
 ## 1.14.1
 
