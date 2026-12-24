@@ -50,6 +50,16 @@ dialog.cq-review,
 }
 #cq-badge {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+}
+#cq-badge > :not(.cq-circle) {
+    display: none;
+}
+#cq-badge .cq-circle {
+    position: relative;
     flex-shrink: 0;
     display: grid;
     place-items: center;
@@ -63,14 +73,12 @@ dialog.cq-review,
     border: 2px solid var(--cq-muted);
     color: var(--cq-text);
 }
-#cq-badge.cq-on,
-#cq-badge:hover,
-#cq-badge[aria-expanded='true'] {
+#cq-badge:is(.cq-on, :hover, [aria-expanded='true']) .cq-circle {
     background: var(--cq-accent);
     color: #122822;
     border-color: transparent;
 }
-#cq-badge.cq-busy::before {
+#cq-badge.cq-busy .cq-circle::before {
     content: '';
     position: absolute;
     inset: -5px;
@@ -79,7 +87,7 @@ dialog.cq-review,
     border-top-color: var(--cq-accent);
     animation: cq-spin 1.8s linear infinite;
 }
-#cq-badge.cq-alert::after {
+#cq-badge.cq-alert .cq-circle::after {
     content: '';
     position: absolute;
     top: -2px;
@@ -99,6 +107,94 @@ dialog.cq-review,
     background: #7fcaff;
     border: 2px solid #19232f;
     border-radius: 50%;
+}
+.cq-slot[data-placement='floating'] {
+    position: fixed;
+    z-index: 4010;
+    width: max-content;
+    border-radius: 50%;
+    background: linear-gradient(var(--cq-panel), var(--cq-panel)), #202329;
+    box-shadow: 0 2px 12px #0007;
+}
+.cq-slot[data-placement='floating'] #cq-badge {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+.cq-slot[data-placement='floating'] #cq-badge:active {
+    cursor: grabbing;
+}
+.cq-slot[data-placement='floating'] #cq-badge .cq-circle {
+    width: 44px;
+    font-size: 16px;
+}
+#extensionTopBar > .cq-slot {
+    align-self: center;
+    flex: none;
+}
+#extensionTopBar #cq-badge .cq-circle {
+    width: 26px;
+    font-size: 13px;
+}
+@media (max-width: 600px) {
+    #extensionTopBar:has(> .cq-slot) {
+        gap: 5px;
+        padding-inline: 5px;
+    }
+    #extensionTopBar:has(> .cq-slot) :is(#extensionTopBarSearchInput, #extensionTopBarChatName) {
+        min-width: 0;
+        flex: 1 1 0;
+    }
+}
+/* On small phones the optional bar's last button can wrap above the chat
+   even after moving the indicator to another location. */
+@media (max-width: 355px) {
+    body:has(.cq-slot) #extensionTopBar {
+        gap: 5px;
+        padding-inline: 5px;
+    }
+}
+.cq-slot[data-placement='composer'] {
+    width: 100%;
+    min-width: 0;
+    flex: 1 0 100%;
+    grid-column: 1 / -1;
+}
+.cq-slot[data-placement='composer'] #cq-badge {
+    width: 100%;
+    min-height: 44px;
+    gap: 10px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: var(--cq-hover);
+    font-size: 13px;
+    text-align: left;
+}
+.cq-slot[data-placement='composer'] #cq-badge .cq-circle {
+    width: 26px;
+    font-size: 13px;
+}
+.cq-slot[data-placement='composer'] #cq-badge > :not(.cq-circle) {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.cq-badge-status {
+    flex: 1 1 auto;
+    font-weight: 600;
+}
+.cq-badge-time {
+    max-width: 45%;
+    color: var(--cq-muted);
+}
+.cq-badge-time:empty {
+    display: none !important;
+}
+.cq-slot[data-placement='composer'] #cq-badge > i {
+    flex-shrink: 0;
+    color: var(--cq-muted);
 }
 .cq-unread .cq-preview {
     font-weight: 600;
@@ -865,7 +961,7 @@ dialog.cq-editor {
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    #cq-badge.cq-busy::before,
+    #cq-badge.cq-busy .cq-circle::before,
     .cq-running .cq-state:before {
         animation: none;
     }
@@ -945,18 +1041,18 @@ dialog.cq-editor {
     }
 }
 @media (max-width: 600px) {
-    /* Ten buttons must share the bar. Only scale the top-level icons,
-       leaving the controls in each native drawer at their chosen size. */
-    #top-settings-holder:has(> .cq-slot) > .drawer,
-    #top-settings-holder:has(> .cq-slot) > .drawer > .drawer-toggle {
+    /* Keep native icons accessible when moving the circle to another host.
+       Limit scaling to top-level buttons, leaving the drawer contents alone. */
+    body:has(.cq-slot) #top-settings-holder > .drawer,
+    body:has(.cq-slot) #top-settings-holder > .drawer > .drawer-toggle {
         min-width: 0;
     }
-    #top-settings-holder:has(> .cq-slot) > .drawer > .drawer-toggle > .drawer-icon {
+    body:has(.cq-slot) #top-settings-holder > .drawer > .drawer-toggle > .drawer-icon {
         font-size: min(var(--topBarIconSize), 7.2vw);
         padding-inline: 1px;
         max-width: 100%;
     }
-    #cq-badge {
+    #cq-badge .cq-circle {
         width: 25px;
         font-size: 13px;
     }
@@ -980,7 +1076,7 @@ dialog.cq-editor {
 
     /* Moonlit Echoes injects this stylesheet only while enabled. */
     head:has(> #MoonlitEchosTheme-style) + body {
-        #top-settings-holder:has(> .cq-slot) {
+        &:has(.cq-slot) #top-settings-holder {
             /* The character icon can overflow its fixed-size wrapper. */
             > #rightNavHolder > .drawer-toggle {
                 width: auto;

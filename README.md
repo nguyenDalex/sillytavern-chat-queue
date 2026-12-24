@@ -45,6 +45,8 @@ The Standard and Docker Compose installers can back up the configuration and ena
 2. Wait for **Queued** or **Generating** above the message box. You can now queue another chat or close the browser.
 3. Open the **numbered circle** to check progress. Select a row to open its chat. A blue dot marks an unread reply.
 
+To move the circle, open [Options → Display](docs/usage.md#queue-indicator). If your theme hides it, use `/chatqueue`.
+
 You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
 
 ### Continue a group chat
@@ -68,7 +70,7 @@ Finish pending jobs and back up your chats. **Manage extensions** updates only t
 2. If the queue shows a version mismatch, select **View update instructions**. Update the server plugin and restart SillyTavern.
 3. Check **Options → Diagnostics** for any remaining update warnings.
 
-**Moonlit Echoes fix** — If your server plugin is 1.14.1, update just the browser extension to 1.14.2 and refresh. No custom CSS or server restart is needed.
+**Upgrading to 1.14.3** — If your server plugin is 1.14.1 or 1.14.2, update just the browser extension and refresh. No custom CSS or server restart is needed.
 
 [Update by installation method](docs/install.md#update-or-remove) · [Uninstall or roll back](docs/install.md#uninstall-or-roll-back)
 

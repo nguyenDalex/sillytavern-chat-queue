@@ -481,6 +481,116 @@ test('queue runs across three native chats after Chromium exits', { timeout: 100
     await reopened.getByText(/Install both components/).waitFor();
 });
 
+test(
+    'queue placement follows a theme, handles touch drags and survives reloads',
+    { timeout: 70000 },
+    async (t) => {
+        const browser = await chromium.launch();
+        t.after(() => browser.close());
+        const site = await fixture(t, browser);
+        const page = await open(browser, site.url, true);
+        await select(page, examples[0]);
+        const menu = page.locator('#cq-menu');
+        const badge = page.locator('#cq-badge');
+        const toolbar = page.locator('#top-settings-holder');
+        const slot = (mode) => page.locator('.cq-slot[data-placement="' + mode + '"]').waitFor();
+        const close = () => menu.getByRole('button', { name: 'Close queue' }).tap();
+        async function display() {
+            await badge.tap();
+            await page.getByRole('button', { name: 'Queue options' }).tap();
+            await page.getByRole('tab', { name: 'Display' }).tap();
+            return page.getByRole('combobox', { name: 'Queue indicator position' });
+        }
+        async function done() {
+            await page.getByRole('button', { name: 'Close options' }).tap();
+            await close();
+        }
+
+        await slot('toolbar');
+        // Reproduce a theme with a vertical, bottom-aligned toolbar.
+        await page.setViewportSize({ width: 1280, height: 720 });
+        const rail = await page.addStyleTag({
+            content: `
+        #top-settings-holder { position: fixed; inset: 0 auto auto 0; width: 64px;
+            height: 710px; flex-direction: column; justify-content: end; }
+        #top-settings-holder .drawer { flex: none; height: 54px }
+    `,
+        });
+        await badge.tap();
+        const panel = await menu.boundingBox();
+        const box = await badge.boundingBox();
+        assert.ok(panel.x > box.x + box.width && panel.height > 200 && panel.y + panel.height <= 720);
+        await close();
+        await page.setViewportSize({ width: 1280, height: 600 });
+        await slot('floating');
+        await rail.evaluate((el) => el.remove());
+        await slot('toolbar');
+
+        await page.setViewportSize({ width: 320, height: 640 });
+        await toolbar.evaluate((el) => (el.style.display = 'none'));
+        await slot('floating');
+        await toolbar.evaluate((el) => el.style.removeProperty('display'));
+        await slot('toolbar');
+        const field = await display();
+        if (process.env.CAPTURE_DIR) {
+            await field.tap();
+            await page.getByRole('listbox').waitFor();
+            await capture(page, 'indicator');
+            await page.keyboard.press('Escape');
+        }
+        await pickOption(field, 'chat');
+        await slot('toolbar'); // The optional bar is absent.
+        await done();
+        await page.evaluate(() => {
+            const bar = document.createElement('div');
+            bar.id = 'extensionTopBar';
+            bar.innerHTML = '<span id="extensionTopBarChatName">Test</span>';
+            document.getElementById('sheld').prepend(bar);
+        });
+        await slot('chat');
+        assert.equal(await page.locator('#extensionTopBar #cq-badge').count(), 1);
+        await page.locator('#extensionTopBar').evaluate((el) => el.remove());
+        await slot('toolbar');
+
+        await pickOption(await display(), 'composer');
+        await done();
+        await slot('composer');
+        await badge.tap();
+        const above = await menu.boundingBox();
+        assert.ok(above.y >= 0 && above.y + above.height <= (await badge.boundingBox()).y);
+        await close();
+        await pickOption(await display(), 'floating');
+        await done();
+        const original = await badge.boundingBox();
+        const devtools = await page.context().newCDPSession(page);
+        const touch = (type, ...touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints });
+        await touch('touchStart', { x: original.x + original.width / 2, y: original.y + original.height / 2 });
+        await touch('touchMove', { x: 45, y: 515 });
+        await touch('touchEnd');
+        await devtools.detach();
+        assert.ok(await menu.isHidden(), 'drag must not click');
+        const moved = await badge.boundingBox();
+        assert.ok(moved.x < 60 && moved.y > 450);
+
+        await page.reload();
+        await page.locator('#loader').waitFor({ state: 'hidden' });
+        await slot('floating');
+        assert.deepEqual(await badge.boundingBox(), moved);
+        await display();
+        await page.getByRole('button', { name: 'Reset floating position' }).tap();
+        await done();
+        assert.deepEqual(await badge.boundingBox(), original);
+        await pickOption(await display(), 'toolbar');
+        await done();
+        await toolbar.evaluate((el) => (el.style.display = 'none'));
+        await page.locator('#send_textarea').fill('/chatqueue');
+        await page.locator('#send_but').tap();
+        await menu.waitFor();
+        await close();
+        assert.equal(site.calls.length, 0);
+    }
+);
+
 test('Moonlit Echoes keeps the toolbar and mobile chat controls reachable', { timeout: 60000 }, async (t) => {
     const browser = await chromium.launch();
     t.after(() => browser.close());

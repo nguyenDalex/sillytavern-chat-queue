@@ -168,7 +168,20 @@ function start() {
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refresh();
     });
-    const { eventSource, eventTypes } = context();
+    const { eventSource, eventTypes, SlashCommand, SlashCommandParser } = context();
+    // Keep access to the queue even when a theme hides native controls.
+    if (SlashCommandParser && SlashCommand && !SlashCommandParser.commands.chatqueue) {
+        SlashCommandParser.addCommandObject(
+            SlashCommand.fromProps({
+                name: 'chatqueue',
+                helpString: 'Open the chat queue.',
+                callback: () => {
+                    panel.open();
+                    return '';
+                },
+            })
+        );
+    }
     eventSource.on(eventTypes.CHAT_CHANGED, () => {
         panel.updateShortcut();
         render();

@@ -1,3 +1,5 @@
+import { placeIndicator } from './placement.js';
+import { positionPanel } from './panel-position.js';
 import { queueOptions } from './queue-options.js';
 import { createSchedule } from './schedule.js';
 import { createQueueButton } from './swipe-options.js';
@@ -80,14 +82,15 @@ export function createPanel(handlers) {
     badge.setAttribute('aria-expanded', 'false');
     badge.setAttribute('aria-controls', 'cq-menu');
     const count = el('span', 'cq-count', '0');
-    badge.append(count);
+    const circle = el('span', 'cq-circle');
+    const status = el('span', 'cq-badge-status');
+    const time = el('span', 'cq-badge-time');
     const unreadDot = el('span', 'cq-unread-dot');
     unreadDot.hidden = true;
-    badge.append(unreadDot);
-    // Let the active theme size our slot like its other toolbar items.
-    const slot = el('div', 'drawer cq-slot');
+    circle.append(count, unreadDot);
+    badge.append(circle, status, time, icon('chevron-up'));
+    const slot = el('div', 'cq-slot');
     slot.append(badge);
-    document.getElementById('top-settings-holder').append(slot);
     const queueButton = createQueueButton(handlers, composer());
     const { add } = queueButton;
     const strip = button('cq-strip', 'View queued message');
@@ -153,22 +156,17 @@ export function createPanel(handlers) {
     panel.append(header, notice, feedback, list, footer);
     readHealth();
     document.body.append(panel);
+    let anchor = badge;
     function position() {
         if (panel.hidden) return;
-        const r = badge.getBoundingClientRect();
-        const viewport = window.visualViewport;
-        const top = Math.max(Math.round(r.bottom + 9), (viewport?.offsetTop ?? 0) + 6);
-        panel.style.top = top + 'px';
-        const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight);
-        panel.classList.toggle('cq-short', bottom - top < 370);
-        panel.style.setProperty('--cq-available', Math.max(0, bottom - top - 8) + 'px');
-        panel.style.right =
-            Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, window.innerWidth - r.right - 5)) +
-            'px';
+        positionPanel(panel, anchor.hidden ? badge : anchor);
         schedule.position();
     }
+    placeIndicator(slot, badge, position);
+    new ResizeObserver(position).observe(panel);
     panel.addEventListener('scroll', schedule.position);
-    function toggle(show) {
+    function toggle(show, source = badge) {
+        if (show) anchor = source;
         if (!show) {
             feedback.textContent = '';
             schedule.close();
@@ -204,6 +202,9 @@ export function createPanel(handlers) {
         summary.classList.toggle('cq-done', complete);
         if (summary.textContent !== view.summary) summary.textContent = view.summary;
         if (eta.textContent !== view.eta) eta.textContent = view.eta;
+        const text = complete || view.indicatorTime ? view.summary : 'Queue · ' + view.summary;
+        if (status.textContent !== text) status.textContent = text;
+        if (time.textContent !== view.indicatorTime) time.textContent = view.indicatorTime;
         updateBadge();
         const verb = paused ? 'Resume' : 'Pause';
         if (pause.textContent !== verb) pause.replaceChildren(icon(paused ? 'play' : 'pause'), verb);
@@ -224,10 +225,10 @@ export function createPanel(handlers) {
         renderList(view);
     }
 
-    badge.onclick = strip.onclick = () => toggle(panel.hidden);
+    badge.onclick = strip.onclick = (event) => toggle(panel.hidden, event.currentTarget);
     close.onclick = () => {
         toggle(false);
-        badge.focus();
+        (anchor.hidden ? badge : anchor).focus({ preventScroll: true });
     };
 
     document.addEventListener(
@@ -255,14 +256,11 @@ export function createPanel(handlers) {
                     return;
                 }
                 toggle(false);
-                badge.focus();
+                (anchor.hidden ? badge : anchor).focus({ preventScroll: true });
             }
         },
         true
     );
-    window.addEventListener('resize', position);
-    window.visualViewport?.addEventListener('resize', position);
-    window.visualViewport?.addEventListener('scroll', position);
 
     return {
         render,
@@ -270,6 +268,7 @@ export function createPanel(handlers) {
         warn,
         updateShortcut,
         isOpen: () => !panel.hidden,
+        open: () => toggle(true),
         showPending: () => {
             feedback.textContent = 'One pending job per chat. Your draft is still here.';
             toggle(true);

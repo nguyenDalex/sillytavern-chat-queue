@@ -1,9 +1,8 @@
-export const clientVersion = '1.14.2';
+export const clientVersion = '1.14.3';
 const version = (value) => (typeof value === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,4}$/.test(value) ? value : null);
-// 1.14.2 changed the browser UI only. Keep this exception specific to
-// this release pair so future server updates still prompt for installation.
+// Both layout updates are browser-only. Revisit this list when the server changes.
 export function compatiblePlugin(value) {
-    return value === clientVersion || (clientVersion === '1.14.2' && value === '1.14.1');
+    return value === clientVersion || (clientVersion === '1.14.3' && ['1.14.1', '1.14.2'].includes(value));
 }
 
 // Compare numeric release components, including transitions like 1.9 → 1.10.

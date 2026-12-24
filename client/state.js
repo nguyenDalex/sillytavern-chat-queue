@@ -171,6 +171,10 @@ export function describeQueue(snapshot, current, offline = false) {
     const saved = history.filter((job) => job.state === 'completed').length;
     const idle = !live.length && !needs.length && !paused;
     const complete = idle && saved > 0 && !offline;
+    const starts = !offline && snapshot.resumeAt ? 'Starts ' + clock(snapshot.resumeAt) : '';
+    const estimating = !offline && (!paused || snapshot.resumeAt);
+    const remaining = estimating ? etaText(snapshot) : '';
+    const finish = estimating && snapshot.etaMs ? 'Finish ≈ ' + clock(Date.now() + snapshot.etaMs) : '';
     const summary = offline
         ? 'Server unavailable'
         : [
@@ -204,17 +208,8 @@ export function describeQueue(snapshot, current, offline = false) {
         retryLimit: snapshot.retryLimit,
         stallWarnings: snapshot.stallWarnings,
         resumeAt: snapshot.resumeAt,
-        eta: offline
-            ? ''
-            : [
-                  snapshot.resumeAt ? 'Starts ' + clock(snapshot.resumeAt) : '',
-                  !paused || snapshot.resumeAt ? etaText(snapshot) : '',
-                  snapshot.etaMs && (!paused || snapshot.resumeAt)
-                      ? 'Finish ≈ ' + clock(Date.now() + snapshot.etaMs)
-                      : '',
-              ]
-                  .filter(Boolean)
-                  .join(' · '),
+        eta: [starts, remaining, finish].filter(Boolean).join(' · '),
+        indicatorTime: starts || (finish ? remaining : ''),
         hasChat: Boolean(current),
         isGroup: Boolean(current?.groupId),
         mine: live.find((job) => sameChat(job, current)),

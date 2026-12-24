@@ -49,6 +49,23 @@ test('badge, waiting positions and the composer use the same immutable queue sna
     assert.equal(describeQueue(snapshot, null).mine, undefined);
 });
 
+test('the compact indicator shows one time and leaves explanations to the panel', () => {
+    const jobs = [{ state: 'running' }];
+    const active = { jobs, etaMs: 90000 };
+    const view = describeQueue(active);
+    assert.equal(view.indicatorTime, '~2m left');
+    assert.match(view.eta, /Finish ≈/);
+    assert.equal(describeQueue(active, null, true).indicatorTime, '');
+    assert.equal(describeQueue({ ...active, paused: true }).indicatorTime, '');
+    assert.match(
+        describeQueue({ ...active, paused: true, resumeAt: Date.now() + 60000 }).indicatorTime,
+        /^Starts /
+    );
+    const learning = describeQueue({ jobs, etaState: 'learning' });
+    assert.equal(learning.indicatorTime, '');
+    assert.equal(learning.eta, 'Learning model speed');
+});
+
 test('the queue only reports completion after saving and resolving any errors', () => {
     const done = { jobs: [saved], paused: false };
     assert.equal(describeQueue(done).summary, 'Queue complete · 1 unread');

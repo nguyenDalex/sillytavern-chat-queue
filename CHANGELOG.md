@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.3
+
+- Keep the numbered circle in the toolbar by default. When a theme hides it or runs out of space, the circle floats over the chat.
+- Choose a position in **Options → Display**. Move the floating badge by touch, mouse or arrow keys. Each browser remembers its own choice.
+- Open the queue above, below or beside the indicator, depending on the available space. Use `/chatqueue` to open it from the message box.
+- Keep server plugin 1.14.1 or 1.14.2 when updating the browser extension.
+
 ## 1.14.2
 
 - Keep the queue badge alongside the toolbar icons in Moonlit Echoes. On mobile, keep Queue and Send together and leave room for Input History.

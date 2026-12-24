@@ -1,6 +1,7 @@
-import { button, el, formActions, iconButton } from './dom.js';
+import { actionButton, button, el, formActions, iconButton } from './dom.js';
 import { selectField, swipeField } from './select.js';
 import { createDiagnostics } from './diagnostics.js';
+import { getPlacement, resetFloatingPosition, setPlacement } from './placement.js';
 
 function settings(title, submit, saveLabel) {
     const dialog = el('dialog', 'cq-review cq-editor cq-job-settings');
@@ -33,6 +34,54 @@ function settings(title, submit, saveLabel) {
     return { dialog, heading, body, fields, save, show: () => dialog.showModal() };
 }
 
+function displaySettings() {
+    const panel = el('div', 'cq-settings-body');
+    const { label, select } = selectField(
+        'Queue indicator position',
+        [
+            ['auto', 'Automatic'],
+            ['toolbar', 'Top toolbar'],
+            ['chat', 'Chat Top Info Bar'],
+            ['floating', 'Floating badge'],
+            ['composer', 'Above message box'],
+        ],
+        getPlacement()
+    );
+    const hint = el('p', 'cq-edit-hint');
+    hint.id = select.id + '-hint';
+    hint.setAttribute('role', 'status');
+    const scope = el('p', 'cq-edit-hint', 'Applies now in this browser only.');
+    scope.id = select.id + '-scope';
+    select.setAttribute('aria-describedby', hint.id + ' ' + scope.id);
+    const reset = actionButton('Reset floating position', { glyph: 'rotate-left' });
+    function describe() {
+        const actual = document.querySelector('.cq-slot')?.dataset.placement;
+        const descriptions = {
+            auto: 'The circle floats if the top toolbar is hidden or too narrow.',
+            toolbar: 'Follow the toolbar when it hides. Use /chatqueue to open the queue anytime.',
+            chat:
+                actual === 'chat'
+                    ? 'Show the circle next to the chat title.'
+                    : 'Chat Top Info Bar is unavailable. Automatic applies until the bar is visible.',
+            floating: 'Drag the circle or use the arrow keys to move it. Tap it to open the queue.',
+            composer: 'Show queue progress above the message box. Tap the strip to open the queue.',
+        };
+        hint.textContent = descriptions[select.value];
+        reset.hidden = select.value !== 'floating' && actual !== 'floating';
+    }
+    select.onchange = () => {
+        setPlacement(select.value);
+        describe();
+    };
+    reset.onclick = () => {
+        resetFloatingPosition();
+        hint.textContent = 'Floating position reset. Drag the circle to move it.';
+    };
+    describe();
+    panel.append(label, hint, reset, scope);
+    return panel;
+}
+
 function addTabs({ dialog, heading, body, save }, available, refresh) {
     dialog.classList.add('cq-diagnostics', 'cq-tabbed');
     const close = iconButton('Close options', 'xmark');
@@ -41,7 +90,9 @@ function addTabs({ dialog, heading, body, save }, available, refresh) {
     const tabs = el('div', 'cq-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', 'Queue options');
-    const panels = [body, el('div', 'cq-settings-body')];
+    const panels = [body, el('div', 'cq-settings-body'), displaySettings()];
+    const first = available ? 0 : 1;
+    const last = panels.length - 1;
     let diagnostics;
     function select(index) {
         if (save.disabled) return;
@@ -55,7 +106,7 @@ function addTabs({ dialog, heading, body, save }, available, refresh) {
             diagnostics.refresh();
         } else diagnostics?.setVisible(index === 1);
     }
-    const buttons = ['General', 'Diagnostics'].map((name, i) => {
+    const buttons = ['General', 'Diagnostics', 'Display'].map((name, i) => {
         const tab = button('cq-tab', name, null, name);
         const panel = panels[i];
         tab.id = 'cq-tab-' + i;
@@ -67,8 +118,13 @@ function addTabs({ dialog, heading, body, save }, available, refresh) {
         tab.disabled = i === 0 && !available;
         tab.onclick = () => select(i);
         tab.onkeydown = (event) => {
-            if (!available || save.disabled) return;
-            const keys = { ArrowLeft: 1 - i, ArrowRight: 1 - i, Home: 0, End: 1 };
+            if (save.disabled) return;
+            const keys = {
+                ArrowLeft: i === first ? last : i - 1,
+                ArrowRight: i === last ? first : i + 1,
+                Home: first,
+                End: last,
+            };
             if (!Object.hasOwn(keys, event.key)) return;
             event.preventDefault();
             const next = keys[event.key];
@@ -79,9 +135,9 @@ function addTabs({ dialog, heading, body, save }, available, refresh) {
         return tab;
     });
     dialog.insertBefore(tabs, body);
-    dialog.append(panels[1]);
-    select(available ? 0 : 1);
-    buttons[available ? 0 : 1].autofocus = true;
+    dialog.append(...panels.slice(1));
+    select(first);
+    buttons[first].autofocus = true;
     close.onclick = () => {
         if (!save.disabled) dialog.close();
     };

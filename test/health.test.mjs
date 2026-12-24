@@ -62,6 +62,7 @@ test('version gaps take priority over misleading model errors in both directions
         assert.ok(!rows.some((row) => row.hint?.includes('Choose Chat Completion')));
     }
     assert.equal(versionGap('1.14.1'), null);
+    assert.equal(versionGap('1.14.2'), null);
     const compatible = reportText(checks({ pluginVersion: '1.14.1', model: 'available' }));
     assert.match(compatible, /Server plugin: 1\.14\.1/);
     assert.match(compatible, /Selected model: Listed/);

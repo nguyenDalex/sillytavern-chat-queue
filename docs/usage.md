@@ -15,6 +15,20 @@ You can queue one job per chat, including separate chats with the same character
 
 [Desktop queue](queue.png) · [Mobile queue](mobile.png) · [Paused queue](paused.png)
 
+## Queue indicator
+
+Open the queue and select **Options → Display → [Queue indicator position](indicator.png)**. Changes apply immediately in this browser. You can use different positions on your phone and desktop.
+
+| Position | Behavior |
+| --- | --- |
+| **Automatic** (default) | Keep the numbered circle in the top toolbar. Float it over the chat when the toolbar is hidden or the circle would be clipped. |
+| **Top toolbar** | Hide and reveal the circle with the theme’s toolbar. If the circle falls outside a visible toolbar, it floats instead. |
+| **Chat Top Info Bar** | Place the circle beside the chat title in the optional [Chat Top Bar extension](https://github.com/SillyTavern/Extension-TopInfoBar). If the bar is unavailable, the indicator follows Automatic until the bar returns. |
+| **Floating badge** | Drag the circle or focus it and use the arrow keys. Choose **Reset floating position** to restore the starting location. |
+| **Above message box** | Show the count, queue status and available time estimate above the native editor. Tap the strip to open the queue. |
+
+The menu opens where it fits, including beside a vertical toolbar. If you cannot reach the indicator, type `/chatqueue` and use **Send**. This opens the list without generating a reply. Themes that replace SillyTavern’s editor can hide the native **Queue** and swipe buttons.
+
 ## Message controls
 
 ### Group chats
@@ -138,11 +152,11 @@ Select the model, connect and let SillyTavern save the settings. Choose **Option
 
 ## Updating the server plugin
 
-The queue compares installed versions locally on load and when you open the menu. It does not check GitHub for new releases. Browser extension 1.14.2 accepts server plugin 1.14.1. If you see a [version warning](update.png), [update the indicated component](install.md#update-or-remove). LAN and Docker service names require 1.12.0 or later on both sides.
+The queue compares installed versions locally on load and when you open the menu. It does not check GitHub for new releases. Browser extension 1.14.3 also accepts server plugins 1.14.1 and 1.14.2. If you see a [version warning](update.png), [update the indicated component](install.md#update-or-remove). LAN and Docker service names require 1.12.0 or later on both sides.
 
 ## Queue diagnostics
 
-Open **Options → Diagnostics**. Checks run when the tab opens. Choose **Run checks** to refresh. If the circle is missing, check the browser installation first.
+Open **Options → Diagnostics**. Checks run when the tab opens. Choose **Run checks** to refresh. If the circle is missing, try `/chatqueue` and check **Display**. If the command is unavailable, check the browser installation.
 
 | Status | What to check |
 | --- | --- |
