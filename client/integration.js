@@ -93,11 +93,14 @@ export async function request(route, body = {}, signal) {
 
 let preparing = false;
 let lastAttempt;
-export async function enqueue({ source, count = 1, groupOptions = false } = {}) {
+export async function enqueue({ source, count = 1, groupOptions = false, text, signal } = {}) {
     const c = context();
     const target = active();
     const field = composer();
-    const raw = field.value;
+    // A Quick Reply can run with an unrelated draft in the composer. Never
+    // stage command input there or clear the user's draft after submitting it.
+    const original = field.value;
+    const raw = text ?? original;
     const kind = target?.groupId ? 'group' : (source?.kind ?? 'normal');
     const swiping = kind === 'swipe';
     if (!target) throw new Error('Open a saved character or group chat first.');
@@ -111,7 +114,7 @@ export async function enqueue({ source, count = 1, groupOptions = false } = {}) 
     } else if (!raw.trim() && !continuation) throw new Error('Type a message first.');
     if (target.groupId && autoModeOn()) {
         if (!(await confirmAutoModeOff(c))) return null;
-        if (!matches(target) || composer().value !== raw || c.chat !== context().chat)
+        if (!matches(target) || composer().value !== original || c.chat !== context().chat)
             throw new Error('The group changed. Check the conversation and queue again.');
     }
     if (preparing || edited())
@@ -125,10 +128,18 @@ export async function enqueue({ source, count = 1, groupOptions = false } = {}) 
     const model = getChatCompletionModel(settings);
     const key = JSON.stringify([target, kind, source ? null : raw, count, model, settings.custom_url]);
     const id = lastAttempt?.key === key ? lastAttempt.id : requestId();
-    const message =
-        source || continuation
-            ? undefined
-            : c.substituteParams(getRegexedString(raw.trim(), regex_placement.USER_INPUT));
+    let message;
+    if (!source && !continuation) {
+        const filtered = getRegexedString(raw.trim(), regex_placement.USER_INPUT);
+        // STscript already expanded the command. Expanding a pipe a second
+        // time could turn literal {{input}} into a separate, unsent draft.
+        message = text === undefined ? c.substituteParams(filtered) : filtered;
+        if (text !== undefined && (!message.trim() || message.trimStart().startsWith('/')))
+            throw new Error('The processed command must contain a plain text message.');
+        // SillyTavern also substitutes macros while building the dry-run prompt.
+        if (text !== undefined && message.includes('{{') && message.includes('}}'))
+            throw new Error('Resolve macros in the script before passing text to Chat Queue.');
+    }
     const persona =
         ST.user_avatar in c.powerUserSettings.personas ? c.getThumbnailUrl('persona', ST.user_avatar) : undefined;
     const last = c.chat.at(-1);
@@ -148,10 +159,11 @@ export async function enqueue({ source, count = 1, groupOptions = false } = {}) 
     const userText = kind === 'reply' ? source.last.mes.trim() : message;
     const initialView = view(c);
     const assertCurrent = () => {
+        if (signal?.aborted) throw new Error('Queue command stopped.');
         if (
             !matches(target) ||
             target.integrity !== active().integrity ||
-            composer().value !== raw ||
+            composer().value !== original ||
             (target.groupId && autoModeOn()) ||
             occupied() ||
             c.chat !== context().chat ||
@@ -220,6 +232,7 @@ export async function enqueue({ source, count = 1, groupOptions = false } = {}) 
             }
         } else payloads.push(await build(draft));
         const [payload, ...groupPayloads] = payloads;
+        if (signal?.aborted) throw new Error('Queue command stopped.');
         lastAttempt = { id, key };
         const state = await request('enqueue', {
             ...target,
@@ -237,7 +250,7 @@ export async function enqueue({ source, count = 1, groupOptions = false } = {}) 
             payload,
         });
         lastAttempt = null;
-        if (!source && matches(target) && field.value === raw) {
+        if (text === undefined && !source && matches(target) && field.value === original) {
             field.value = '';
             field.dispatchEvent(new Event('input', { bubbles: true }));
         }

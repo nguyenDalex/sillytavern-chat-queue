@@ -167,7 +167,7 @@ Finish pending jobs and back up your chats. **Upgrading from before 1.9.0?** Cop
 2. If the queue asks for a server update, select **View update instructions**. Use your original method below and restart SillyTavern after updating the plugin.
 3. [Verify the installation](#verify-the-installation).
 
-Browser extension 1.14.3 works with server plugins 1.14.1 and 1.14.2. You can leave the plugin running and refresh the page after updating the extension.
+Browser extension 1.15.0 works with server plugins 1.14.1 through 1.14.3. You can leave the plugin running and refresh the page after updating the extension.
 
 ### Update by installation method
 

@@ -628,6 +628,88 @@ test('Queue accepts STscript drafts and leaves slash commands to Send', { timeou
     assert.equal(site.calls.length, 1);
 });
 
+async function execute(page, script) {
+    return page.evaluate(async (text) => {
+        const result = await SillyTavern.getContext().executeSlashCommandsWithOptions(text);
+        return { aborted: result.isAborted, pipe: result.pipe };
+    }, script);
+}
+
+test('Quick Replies queue piped text and preserve drafts and schedules', { timeout: 60000 }, async (t) => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const site = await fixture(t, browser);
+    const page = await open(browser, site.url);
+    const chat = examples[0];
+    await select(page, chat);
+    const input = page.locator('#send_textarea');
+    const draft = 'Keep my unsent draft';
+    await input.fill(draft);
+    await execute(page, '/chatqueue-pause | /chatqueue');
+    await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+    await page.getByText('In 30 minutes', { exact: true }).click();
+    const start = page.locator('.cq-eta').filter({ hasText: 'Starts' });
+    const scheduled = await start.textContent();
+    await execute(page, '/chatqueue-pause');
+    assert.equal(await start.textContent(), scheduled);
+    await page.getByRole('button', { name: 'Close queue' }).click();
+    for (const invalid of ['/gen hello', 'swipes=10 hello', 'swipe=3 hello', '']) {
+        const result = await execute(page, '/chatqueue-send ' + invalid + ' | /setinput unexpected');
+        assert.equal(result.aborted, true);
+        assert.equal(await input.inputValue(), draft);
+    }
+    await page.evaluate(() => SillyTavern.getContext().variables.global.set('queueTest', 'Literal {{input}}'));
+    const literal = await execute(page, '/getglobalvar queueTest | /chatqueue-send');
+    assert.equal(literal.aborted, true);
+    await page.locator('.toast-message').filter({ hasText: 'Resolve macros' }).waitFor();
+    await page.evaluate(async (question) => {
+        const api = window.quickReplyApi;
+        await api.createSet('Test queue');
+        api.createQuickReply('Test queue', 'Ask', { message: '/pass ' + question + ' | /chatqueue-send swipes=2' });
+        await api.executeQuickReply('Test queue', 'Ask');
+    }, chat[3]);
+    const duplicate = await execute(page, '/chatqueue-send duplicate | /chatqueue-resume');
+    assert.equal(duplicate.aborted, true);
+    const result = await execute(page, '/chatqueue-status');
+    assert.deepEqual(JSON.parse(result.pipe), { paused: true, waiting: 1, active: 0, needsReview: 0, unread: 0 });
+    assert.equal(await input.inputValue(), draft);
+    assert.equal(site.calls.length, 0);
+    await execute(page, '/chatqueue-resume');
+    await until(() => site.calls.length === 1, 'first extra swipe batch request');
+    await browser.close();
+    site.release();
+    await until(() => site.rows(chat)[3]?.swipes?.length === 3, 'three saved choices');
+    assert.equal(site.rows(chat)[2].mes, chat[3]);
+    assert.equal(site.rows(chat).length, 4);
+    assert.equal(site.calls.length, 3);
+    for (const call of site.calls) {
+        assert.doesNotMatch(JSON.stringify(call.messages), /unsent draft|chatqueue-|\/pass|duplicate/);
+    }
+});
+
+test('mobile commands answer a saved turn and add swipes without resending it', { timeout: 60000 }, async (t) => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const site = await fixture(t, browser, { unanswered: true });
+    const page = await open(browser, site.url, true);
+    await select(page, examples[0]);
+    const user = site.rows(examples[0])[2];
+    const send = async (command) => {
+        await page.locator('#send_textarea').fill(command);
+        await page.locator('#send_but').tap();
+    };
+    site.release();
+    assert.equal((await execute(page, '/chatqueue-swipes 2')).aborted, true);
+    await send('/chatqueue-reply swipes=1');
+    await page.locator('#chat .mes.last_mes .swipes-counter').filter({ hasText: '1/2' }).waitFor();
+    assert.equal((await execute(page, '/chatqueue-reply')).aborted, true);
+    await send('/chatqueue-swipes 2');
+    await until(() => site.rows(examples[0])[3]?.swipes?.length === 4, 'two additional swipes');
+    assert.deepEqual(site.rows(examples[0])[2], user);
+    assert.equal(site.rows(examples[0]).length, 4);
+    assert.equal(site.calls.length, 4);
+});
+
 test('Moonlit Echoes keeps the toolbar and mobile chat controls reachable', { timeout: 60000 }, async (t) => {
     const browser = await chromium.launch();
     t.after(() => browser.close());

@@ -1,3 +1,4 @@
+import { registerQueueCommands } from './commands.js';
 import { editMessage, review } from './dialogs.js';
 import {
     active,
@@ -168,20 +169,35 @@ function start() {
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refresh();
     });
-    const { eventSource, eventTypes, SlashCommand, SlashCommandParser } = context();
-    // Keep access to the queue even when a theme hides native controls.
-    if (SlashCommandParser && SlashCommand && !SlashCommandParser.commands.chatqueue) {
-        SlashCommandParser.addCommandObject(
-            SlashCommand.fromProps({
-                name: 'chatqueue',
-                helpString: 'Open the chat queue.',
-                callback: () => {
-                    panel.open();
-                    return '';
-                },
-            })
-        );
-    }
+    const { eventSource, eventTypes } = context();
+    registerQueueCommands(context(), {
+        open: panel.open,
+        warn: panel.warn,
+        info: (summary) => toastr.info(summary, 'SillyTavern Chat Queue', { escapeHtml: true }),
+        submit: (kind, text, extra, signal) =>
+            perform(async () => {
+                const group = active()?.groupId;
+                if (group && extra) throw new Error('Swipes are unavailable in group chats.');
+                if (view().mine) throw new Error('This chat already has a queued message.');
+                const source = kind === 'send' || group ? undefined : swipeTarget();
+                if (kind === 'reply' && !group && source?.kind !== 'reply')
+                    throw new Error('The last message must be a saved user message.');
+                if (kind === 'swipe' && source?.kind !== 'swipe')
+                    throw new Error('The last message must be a saved character reply.');
+                const count = kind === 'swipe' ? extra : extra + 1;
+                const next = await enqueue({ text, count, source, signal });
+                if (!next) throw new Error('Queue command cancelled.');
+                accept(next);
+            }, true),
+        control: (command, signal) =>
+            perform(async () => {
+                // Repeating pause must not erase an existing scheduled start.
+                accept(await request('list'));
+                if (command === 'status') return view();
+                if (!signal?.aborted && snapshot.paused !== (command === 'pause'))
+                    accept(await request('action', { action: command }));
+            }, true),
+    });
     eventSource.on(eventTypes.CHAT_CHANGED, () => {
         panel.updateShortcut();
         render();

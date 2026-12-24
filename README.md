@@ -47,7 +47,7 @@ The Standard and Docker Compose installers can back up the configuration and ena
 
 By default, the circle floats over the chat if the toolbar is hidden or too narrow. Use [Options → Display](docs/usage.md#queue-indicator) to move it or [show progress above the message box](docs/above-message.png).
 
-Use **Send** to run [slash commands](docs/usage.md#slash-commands). `/chatqueue` opens the list. If a script prepares a plain-text draft, you can queue that draft.
+Use **Send** to run [queue commands](docs/usage.md#slash-commands). Try `/chatqueue-send swipes=2 What can we see tonight?` for a reply and two extra swipes. Use `/chatqueue` to open the list.
 
 You can queue one job per chat and up to 20 active jobs per account. Each job uses the model and connection selected when you queued it. In a group, each speaker sees the replies that came before theirs.
 
@@ -72,7 +72,7 @@ Finish pending jobs and back up your chats. **Manage extensions** updates only t
 2. If the queue shows a version mismatch, select **View update instructions**. Update the server plugin and restart SillyTavern.
 3. Check **Options → Diagnostics** for any remaining update warnings.
 
-**Upgrading to 1.14.3** — If your server plugin is 1.14.1 or 1.14.2, update just the browser extension and refresh. No custom CSS or server restart is needed.
+**Upgrading to 1.15.0** — With server plugin 1.14.1 through 1.14.3, update just the browser extension and refresh. You can leave the server running.
 
 [Update by installation method](docs/install.md#update-or-remove) · [Uninstall or roll back](docs/install.md#uninstall-or-roll-back)
 

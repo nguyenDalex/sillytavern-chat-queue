@@ -1,6 +1,6 @@
 # Using SillyTavern Chat Queue
 
-[Install](install.md) · [Connect a model](#model-connections) · [Groups](#group-chats) · [Swipes](#adding-swipes) · [Schedule](#schedule) · [Troubleshooting](#queue-diagnostics) · [Recovery](#recovery) · [Privacy](#storage-and-access)
+[Install](install.md) · [Connect a model](#model-connections) · [Commands](#slash-commands) · [Groups](#group-chats) · [Swipes](#adding-swipes) · [Schedule](#schedule) · [Troubleshooting](#queue-diagnostics) · [Recovery](#recovery) · [Privacy](#storage-and-access)
 
 ## Use the queue
 
@@ -31,15 +31,34 @@ The [queue menu](floating-open.png) opens above, below or beside the indicator, 
 
 ## Slash commands
 
-Type `/chatqueue` and select **Send** to open the list without generating a reply. This also works when the circle is out of reach.
+Run commands with SillyTavern’s **Send** button or a Quick Reply. **Queue** leaves slash commands in the message box. Wait for **Queued** or **Generating** before closing the browser. The server finishes the accepted job even if every tab closes.
 
-SillyTavern runs slash commands in the open browser. **Queue** leaves commands in the message box. If a script prepares a plain-text draft, you can queue the draft once the script finishes.
+| Command | Result |
+| --- | --- |
+| `/chatqueue` | Open the queue, even if your theme hides the circle. |
+| `/chatqueue-send What can we see tonight?` | Queue a message in the current character or group chat. |
+| `/chatqueue-send swipes=2 Look up.` | Queue one reply and two extra swipes in a character chat. |
+| `/chatqueue-reply` | Answer the last saved user message once, or continue a group without adding a user message. |
+| `/chatqueue-swipes 3` | Add three swipes to the last saved character reply. Accepts 1–10. |
+| `/chatqueue-pause` | Pause after the current generation. You can keep adding jobs. A scheduled start stays in place. |
+| `/chatqueue-resume` | Resume now and clear any scheduled start. |
+| `/chatqueue-status` | Show progress and return JSON with `paused`, `waiting`, `active`, `needsReview` and `unread`. |
 
-1. In an empty message box, enter `/pass What can we see tonight? | /setinput` and select **Send**.
-2. Review the draft, `What can we see tonight?`, and select **Queue**.
-3. Once you see **Queued** or **Generating**, you can close the browser.
+In character chats, `/chatqueue-send` and `/chatqueue-reply` accept `swipes=0` through `swipes=9`. Both default to zero extra swipes and leave the picker unchanged. Groups use their normal [speaker rules](#group-chats). Complete any speaker or Auto Mode prompt before closing the browser.
 
-Keep the chat open for [STscript](https://docs.sillytavern.app/usage/st-script/) commands that wait for a reply, such as `/gen`, and for [model tool calls](#compatibility).
+### Quick Replies and STscript
+
+Pass plain text into the queue from a script. For example, save this as a Quick Reply with automatic input injection off.
+
+```text
+/pass What can we see tonight? | /chatqueue-send swipes=2
+```
+
+SillyTavern runs the [script](https://docs.sillytavern.app/usage/st-script/) in the browser. The command finishes when the queue accepts the message. It does not wait for the model’s reply. Resolve macros before passing text into the queue. A rejected request stops the script. To cancel an accepted job, use the queue list.
+
+To review the text first, use `/pass What can we see tonight? | /setinput` in an empty message box, then select **Queue**. Keep the chat open for commands such as `/gen` and [model tool calls](#compatibility). Chat Queue never runs arbitrary scripts on the server.
+
+Use `/help slash` to check the commands available in your browser. Chat Queue skips names already registered by other extensions.
 
 ## Message controls
 
@@ -164,7 +183,7 @@ Select the model, connect and let SillyTavern save the settings. Choose **Option
 
 ## Updating the server plugin
 
-The queue compares installed versions locally on load and when you open the menu. It does not check GitHub for new releases. Browser extension 1.14.3 also accepts server plugins 1.14.1 and 1.14.2. If you see a [version warning](update.png), [update the indicated component](install.md#update-or-remove). LAN and Docker service names require 1.12.0 or later on both sides.
+The queue compares installed versions locally on load and when you open the menu. It does not check GitHub for new releases. Browser extension 1.15.0 also accepts server plugins 1.14.1 through 1.14.3. If you see a [version warning](update.png), [update the indicated component](install.md#update-or-remove). LAN and Docker service names require 1.12.0 or later on both sides.
 
 ## Queue diagnostics
 

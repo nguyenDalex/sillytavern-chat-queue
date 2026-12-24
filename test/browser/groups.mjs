@@ -215,6 +215,45 @@ test('native group and character jobs finish in order after Chromium exits', { t
     assert.equal(site.calls.length, 5);
 });
 
+test('group slash commands reject swipes and save after Chromium exits', { timeout: 60000 }, async (t) => {
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const site = await fixture(t, browser, { distinctCards: true });
+    const page = await open(browser, site, true);
+    const group = await createGroup(page, 1);
+    const before = groupRows(site, group);
+    await pause(page);
+    const send = async (command) => {
+        await page.locator('#send_textarea').fill(command);
+        await page.locator('#send_but').tap();
+    };
+    let submissions = 0;
+    page.on('request', (request) => {
+        if (request.url().endsWith('/chat-queue/enqueue')) submissions++;
+    });
+    await send('/chatqueue-send swipes=2 This must not be sent.');
+    await page.locator('.toast-message').filter({ hasText: /swipe.*group|group.*swipe/i }).waitFor();
+    await page.locator('#form_sheld.isExecutingCommandsFromChatInput').waitFor({ state: 'hidden' });
+    assert.equal(submissions, 0);
+
+    const accepted = page.waitForResponse((r) => r.url().endsWith('/chat-queue/enqueue'));
+    await send('/chatqueue-send ' + question);
+    const response = await accepted;
+    assert.ok(response.ok(), await response.text());
+    await page.locator('#form_sheld.isExecutingCommandsFromChatInput').waitFor({ state: 'hidden' });
+    assert.equal(submissions, 1);
+    assert.equal(site.calls.length, 0);
+    assert.deepEqual(groupRows(site, group).slice(1), before.slice(1));
+
+    await send('/chatqueue-resume');
+    await until(() => site.calls.length === 1, 'first group request');
+    await browser.close();
+    site.release();
+    await until(() => groupRows(site, group).length === before.length + 3, 'queued group turn');
+    assert.equal(site.calls.length, 2);
+    checkTurn(groupRows(site, group).slice(before.length), site.calls, ['Rowan', 'Piper']);
+});
+
 test('mobile group Queue and native Send stay independent', { timeout: 60000 }, async (t) => {
     const browser = await chromium.launch();
     t.after(() => browser.close());

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.0
+
+- Queue plain text from [slash commands and Quick Replies](docs/usage.md#slash-commands) with `/chatqueue-send`. Add `swipes=2` for two extra choices.
+- Use `/chatqueue-reply` to answer a saved user turn or continue a group. Use `/chatqueue-swipes` to add choices to a saved character reply.
+- Check progress with `/chatqueue-status`, pause with `/chatqueue-pause` and start now with `/chatqueue-resume`.
+- Keep server plugins 1.14.1 through 1.14.3 when updating the browser extension.
+
 ## 1.14.3
 
 - Keep the numbered circle in the toolbar by default. When a theme hides it or runs out of space, the circle floats over the chat.
